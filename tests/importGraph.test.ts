@@ -144,6 +144,33 @@ describe("buildImportGraph", () => {
     const graph = buildImportGraph(files);
     expect(graph.outgoing.get("src/a.ts")?.size).toBe(0);
   });
+
+  it("resolves TypeScript import-equals external module references", () => {
+    const files = [
+      { relativePath: "src/a.ts", text: "import b = require('./b.js');\nexport { b };\n" },
+      { relativePath: "src/b.ts", text: "export const value = 1;\n" },
+    ];
+    const graph = buildImportGraph(files);
+    expect(graph.outgoing.get("src/a.ts")).toContain("src/b.ts");
+  });
+
+  it("resolves static CommonJS require calls", () => {
+    const files = [
+      { relativePath: "src/a.ts", text: "const b = require('./b.js');\nexport { b };\n" },
+      { relativePath: "src/b.ts", text: "export const value = 1;\n" },
+    ];
+    const graph = buildImportGraph(files);
+    expect(graph.outgoing.get("src/a.ts")).toContain("src/b.ts");
+  });
+
+  it("ignores import-looking text inside template literals", () => {
+    const files = [
+      { relativePath: "src/a.ts", text: "const note = \\x60copied from './legacy/user'\\x60;\n" },
+      { relativePath: "src/legacy/user.ts", text: "" },
+    ];
+    const graph = buildImportGraph(files);
+    expect(graph.outgoing.get("src/a.ts")?.size).toBe(0);
+  });
 });
 
 describe("isReachable", () => {
