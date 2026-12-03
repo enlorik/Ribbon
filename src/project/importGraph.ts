@@ -39,11 +39,21 @@ export function buildImportGraph(
 
   const byAbsolutePath = new Map<string, GraphFile>();
   const byRelativePath = new Map<string, GraphFile>();
+  const indexedDirectories = new Set<string>();
   for (const file of files) {
     const relativePath = normalizeSlashes(file.relativePath);
     const normalized = { ...file, relativePath };
+    const absolutePath = normalizeAbsolute(path.resolve(projectRoot, relativePath));
     byRelativePath.set(relativePath, normalized);
-    byAbsolutePath.set(normalizeAbsolute(path.resolve(projectRoot, relativePath)), normalized);
+    byAbsolutePath.set(absolutePath, normalized);
+
+    let directory = normalizeAbsolute(path.dirname(absolutePath));
+    while (directory.startsWith(normalizeAbsolute(projectRoot))) {
+      indexedDirectories.add(directory);
+      const parent = normalizeAbsolute(path.dirname(directory));
+      if (parent === directory) break;
+      directory = parent;
+    }
   }
 
   const host: ts.ModuleResolutionHost = {
@@ -54,13 +64,8 @@ export function buildImportGraph(
       return byAbsolutePath.get(normalizeAbsolute(fileName))?.text ?? ts.sys.readFile(fileName);
     },
     directoryExists(directoryName) {
-      const prefix = `${normalizeAbsolute(directoryName)}/`;
-      for (const fileName of byAbsolutePath.keys()) {
-        if (fileName.startsWith(prefix)) {
-          return true;
-        }
-      }
-      return ts.sys.directoryExists?.(directoryName) ?? false;
+      const normalized = normalizeAbsolute(directoryName);
+      return indexedDirectories.has(normalized) || (ts.sys.directoryExists?.(directoryName) ?? false);
     },
     getCurrentDirectory() {
       return projectRoot;
