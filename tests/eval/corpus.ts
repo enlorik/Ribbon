@@ -174,5 +174,100 @@ export const evalCorpus: EvalCorpusCase[] = [
         expectedTitle: "Missing property: User.name",
       },
     ],
+  },  {
+    name: "tsconfig extends alias",
+    files: {
+      "tsconfig.base.json": JSON.stringify(
+        {
+          compilerOptions: {
+            baseUrl: ".",
+            paths: {
+              "@/*": ["src/*"],
+            },
+          },
+        },
+        null,
+        2,
+      ),
+      "src/types/user.ts": "export interface User { id: string }\\n",
+      "src/legacy/user.ts": "export interface User { id: string }\\n",
+      "src/Profile.tsx": "import type { User } from '@/types/user';\\nexport const profile = (u: User) => u.name;\\n",
+    },
+    tsconfig: JSON.stringify({ extends: "./tsconfig.base.json" }, null, 2),
+    diagnostics: [
+      missingProperty("extends-user-name", "src/Profile.tsx", "User", "name", 2),
+    ],
+    expectedCauses: [
+      {
+        id: "extends-user",
+        diagnosticIds: ["extends-user-name"],
+        rootFile: "src/types/user.ts",
+        expectedTitle: "Missing property: User.name",
+      },
+    ],
   },
+  {
+    name: "re-export chain with runtime extensions",
+    files: {
+      "src/models/user.ts": "export interface User { id: string }\\n",
+      "src/legacy/user.ts": "export interface User { id: string }\\n",
+      "src/models/index.ts": "export type { User } from './user.js';\\n",
+      "src/Profile.tsx": "import type { User } from './models/index.js';\\nexport const profile = (u: User) => u.name;\\n",
+    },
+    diagnostics: [
+      missingProperty("reexport-user-name", "src/Profile.tsx", "User", "name", 2),
+    ],
+    expectedCauses: [
+      {
+        id: "reexport-user",
+        diagnosticIds: ["reexport-user-name"],
+        rootFile: "src/models/user.ts",
+        expectedTitle: "Missing property: User.name",
+      },
+    ],
+  },
+  {
+    name: "declaration file resolution",
+    files: {
+      "src/types.d.ts": "export interface User { id: string }\\n",
+      "src/legacy/user.ts": "export interface User { id: string }\\n",
+      "src/Profile.tsx": "import type { User } from './types';\\nexport const profile = (u: User) => u.name;\\n",
+    },
+    diagnostics: [
+      missingProperty("declaration-user-name", "src/Profile.tsx", "User", "name", 2),
+    ],
+    expectedCauses: [
+      {
+        id: "declaration-user",
+        diagnosticIds: ["declaration-user-name"],
+        rootFile: "src/types.d.ts",
+        expectedTitle: "Missing property: User.name",
+      },
+    ],
+  },
+  {
+    name: "fake import template text is ignored",
+    files: {
+      "src/models/user.ts": "export interface User { id: string }\\n",
+      "src/aaa/user.ts": "export interface User { id: string }\\n",
+      "src/Profile.tsx": [
+        "const note = \\x60copied from './aaa/user'\\x60;",
+        "import type { User } from './models/user.js';",
+        "export const profile = (u: User) => u.name;",
+        "",
+      ].join("\\n"),
+    },
+    diagnostics: [
+      missingProperty("fake-text-user-name", "src/Profile.tsx", "User", "name", 3),
+    ],
+    expectedCauses: [
+      {
+        id: "fake-text-user",
+        diagnosticIds: ["fake-text-user-name"],
+        rootFile: "src/models/user.ts",
+        expectedTitle: "Missing property: User.name",
+      },
+    ],
+  },
+
 ];
