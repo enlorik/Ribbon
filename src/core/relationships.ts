@@ -210,7 +210,10 @@ function sharedIdentity(
   );
   return downstream.diagnostics
     .map((diagnostic) => diagnostic[field])
-    .find((value): value is string => Boolean(value) && upstreamValues.has(value));
+    .find(
+      (value): value is string =>
+        typeof value === "string" && value.length > 0 && upstreamValues.has(value),
+    );
 }
 
 function normalizeProjectPath(projectRoot: string, file: string): string {
