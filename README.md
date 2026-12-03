@@ -32,6 +32,7 @@ ribbon check
 ribbon check --demo
 ribbon check --json
 ribbon check --audit
+ribbon watch
 ribbon doctor
 ```
 
@@ -59,6 +60,26 @@ node dist/index.js 2>&1 | ribbon pipe --tool runtime
 some-command 2>&1 | ribbon pipe
 ```
 
+## Watch mode
+
+`ribbon watch` runs the normal diagnostic pipeline once, then watches relevant project/config files and reports only cause-ribbon changes after edits.
+
+```bash
+ribbon watch
+ribbon watch --ts
+ribbon watch --eslint
+```
+
+The initial run prints the normal Ribbon summary. Later runs print only useful deltas such as:
+
+```text
+Resolved: Missing property: User.name (8 diagnostics removed)
+Changed: Type mismatch: TS2322 (5 -> 2 diagnostics)
+New: Test failure: calculateTotal (2 diagnostics)
+```
+
+Filesystem bursts are debounced and generated/dependency/cache directories are ignored. `--once` runs only the initial analysis and exists mainly for automation and smoke testing.
+
 ## What v1 supports
 
 - Project fact detection (package manager, tsconfig, ESLint config, git changed files)
@@ -72,6 +93,7 @@ some-command 2>&1 | ribbon pipe
 - Conservative upstream/downstream relationships between cause ribbons
 - Calm terminal output and JSON output mode
 - Pipe mode for parsing stdin diagnostics
+- Watch mode with debounced cause-ribbon delta reporting
 
 ## What v1 does not support
 

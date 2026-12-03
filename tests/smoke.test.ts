@@ -133,6 +133,37 @@ describe("smoke: runDoctor", () => {
   });
 });
 
+describe("smoke: watch CLI via tsx", () => {
+  it("watch --demo --once exits without hanging and prints watch output", () => {
+    const repoRoot = path.resolve(import.meta.dirname, "..");
+    let stdout = "";
+    let exitCode = 0;
+    try {
+      stdout = execFileSync(
+        "node",
+        [
+          "--import",
+          "tsx/esm",
+          "src/cli.ts",
+          "watch",
+          "--demo",
+          "--once",
+          "--no-color",
+        ],
+        { cwd: repoRoot, encoding: "utf8" },
+      );
+    } catch (err: unknown) {
+      const execErr = err as { stdout?: string; status?: number };
+      stdout = execErr.stdout ?? "";
+      exitCode = execErr.status ?? 1;
+    }
+
+    expect(exitCode).toBe(1);
+    expect(stdout).toContain("Ribbon watch");
+    expect(stdout).toContain("cause ribbons");
+  });
+});
+
 describe("smoke: CLI via tsx", () => {
   it("check --demo --no-color exits with code 1 and contains 'cause ribbons'", () => {
     const repoRoot = path.resolve(import.meta.dirname, "..");
