@@ -168,37 +168,52 @@ export function evaluateClusters(
   const top3Hits = causeResults.filter((result) => result.top3Hit).length;
   const splitCauses = causeResults.filter((result) => result.split).length;
 
-  const matchedClusterByCause = new Map(
-    causeResults
-      .filter((result) => result.matchedClusterId !== null)
-      .map((result) => [result.causeId, result.matchedClusterId!]),
-  );
-  const actualRelationshipKeys = new Set(
-    relationships.map(
-      (relationship) =>
-        relationship.upstreamClusterId + "->" + relationship.downstreamClusterId,
-    ),
-  );
-  const expectedRelationshipKeys = new Set<string>();
-  let relationshipHits = 0;
-  for (const expected of expectedRelationships) {
-    const upstreamClusterId = matchedClusterByCause.get(expected.upstreamCauseId);
-    const downstreamClusterId = matchedClusterByCause.get(expected.downstreamCauseId);
-    if (!upstreamClusterId || !downstreamClusterId) continue;
-    const key = upstreamClusterId + "->" + downstreamClusterId;
-    expectedRelationshipKeys.add(key);
-    if (actualRelationshipKeys.has(key)) relationshipHits += 1;
+  const clusterLabels = new Map<string, Set<string>>();
+  for (const cluster of clusters) {
+    clusterLabels.set(
+      cluster.id,
+      new Set(
+        cluster.diagnostics
+          .map((diagnostic) => diagnosticToCause.get(diagnostic.id))
+          .filter((value): value is string => value !== undefined),
+      ),
+    );
   }
 
-  const labeledClusterIds = new Set([...matchedClusterByCause.values()]);
-  const unexpectedRelationships = relationships.filter(
-    (relationship) =>
-      labeledClusterIds.has(relationship.upstreamClusterId) &&
-      labeledClusterIds.has(relationship.downstreamClusterId) &&
-      !expectedRelationshipKeys.has(
-        relationship.upstreamClusterId + "->" + relationship.downstreamClusterId,
-      ),
+  const actualCauseRelationshipKeys = new Set<string>();
+  for (const relationship of relationships) {
+    const upstreamLabels = clusterLabels.get(relationship.upstreamClusterId) ?? new Set<string>();
+    const downstreamLabels = clusterLabels.get(relationship.downstreamClusterId) ?? new Set<string>();
+    for (const upstreamCauseId of upstreamLabels) {
+      for (const downstreamCauseId of downstreamLabels) {
+        actualCauseRelationshipKeys.add(upstreamCauseId + "->" + downstreamCauseId);
+      }
+    }
+  }
+
+  const expectedRelationshipKeys = new Set(
+    expectedRelationships.map(
+      (relationship) =>
+        relationship.upstreamCauseId + "->" + relationship.downstreamCauseId,
+    ),
+  );
+  const relationshipHits = [...expectedRelationshipKeys].filter((key) =>
+    actualCauseRelationshipKeys.has(key),
   ).length;
+
+  const unexpectedRelationships = relationships.filter((relationship) => {
+    const upstreamLabels = clusterLabels.get(relationship.upstreamClusterId) ?? new Set<string>();
+    const downstreamLabels = clusterLabels.get(relationship.downstreamClusterId) ?? new Set<string>();
+
+    for (const upstreamCauseId of upstreamLabels) {
+      for (const downstreamCauseId of downstreamLabels) {
+        if (!expectedRelationshipKeys.has(upstreamCauseId + "->" + downstreamCauseId)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }).length;
 
   return {
     causes: causeResults,
