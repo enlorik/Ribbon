@@ -124,12 +124,15 @@ function scoreRelationship(
     isReachable(projectIndex.importGraph, file, normalizedUpstreamOrigin),
   );
 
-  const downstreamCandidateFiles = new Set(
-    downstream.originCandidates
-      .slice(0, 3)
-      .map((candidate) => normalizeProjectPath(projectIndex.root, candidate.file)),
-  );
-  const candidateOverlap = downstreamCandidateFiles.has(normalizedUpstreamOrigin);
+  const overlappingCandidate = downstream.originCandidates
+    .slice(0, 3)
+    .find(
+      (candidate) =>
+        normalizeProjectPath(projectIndex.root, candidate.file) === normalizedUpstreamOrigin,
+    );
+  const candidateOverlap = overlappingCandidate !== undefined;
+  const substantiveCandidateOverlap =
+    overlappingCandidate?.reasons.some(isSubstantiveOriginReason) ?? false;
   const sharedSymbol = sharedIdentity(upstream, downstream, "symbol");
   const sharedType = sharedIdentity(upstream, downstream, "typeName");
 
@@ -137,7 +140,7 @@ function scoreRelationship(
 
   if (
     (upstream.category === "missing-symbol" || upstream.category === "missing-module") &&
-    !candidateOverlap &&
+    !substantiveCandidateOverlap &&
     !sharedSymbol &&
     !sharedType
   ) {
@@ -177,6 +180,15 @@ function scoreRelationship(
     confidence: Math.min(0.95, score / 100),
     reasons,
   };
+}
+
+
+function isSubstantiveOriginReason(reason: string): boolean {
+  return (
+    reason !== "direct diagnostic location" &&
+    reason !== "anchor file" &&
+    reason !== "git changed file"
+  );
 }
 
 function canBeUpstreamCategory(
