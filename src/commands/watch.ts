@@ -16,6 +16,7 @@ export interface WatchOptions extends CheckOptions {
 
 interface WatchHandle {
   close(): void;
+  onError?(handler: (error: Error) => void): void;
 }
 
 export interface WatchDependencies {
@@ -97,12 +98,14 @@ export async function runWatch(
   }
 
   let previous = initial.result;
+  let stopped = false;
   let running = false;
   let rerunRequested = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const debounceMs = parsePositiveIntOption(options.debounceMs, 150);
 
   const runAgain = async (): Promise<void> => {
+    if (stopped) return;
     if (running) {
       rerunRequested = true;
       return;
@@ -123,7 +126,7 @@ export async function runWatch(
       );
     } finally {
       running = false;
-      if (rerunRequested) {
+      if (rerunRequested && !stopped) {
         rerunRequested = false;
         schedule();
       }
@@ -131,6 +134,7 @@ export async function runWatch(
   };
 
   const schedule = (): void => {
+    if (stopped) return;
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
@@ -151,20 +155,23 @@ export async function runWatch(
   }
 
   return new Promise<number>((resolve) => {
-    let closed = false;
-
-    const close = (): void => {
-      if (closed) return;
-      closed = true;
+    const close = (exitCode = 0): void => {
+      if (stopped) return;
+      stopped = true;
       if (timer !== undefined) clearTimeout(timer);
       watcher.close();
       process.off("SIGINT", onSigint);
       process.off("SIGTERM", onSigterm);
-      resolve(0);
+      resolve(exitCode);
     };
 
-    const onSigint = (): void => close();
-    const onSigterm = (): void => close();
+    const onSigint = (): void => close(0);
+    const onSigterm = (): void => close(0);
+
+    watcher.onError?.((error) => {
+      writeStderr("Ribbon watch filesystem error: " + errorMessage(error) + "\n");
+      close(2);
+    });
 
     process.once("SIGINT", onSigint);
     process.once("SIGTERM", onSigterm);
@@ -185,7 +192,12 @@ export function createProjectWatcher(
     },
   );
 
-  return watcher;
+  return {
+    close: () => watcher.close(),
+    onError: (handler) => {
+      watcher.on("error", handler);
+    },
+  };
 }
 
 export function shouldReactToChange(filename: string | undefined): boolean {
