@@ -8,11 +8,12 @@ import { parseEslint } from "../parsers/parseEslint.js";
 import { parseNpmAudit } from "../parsers/parseNpmAudit.js";
 import { parseUnknownPipeOutput } from "../parsers/parsePipe.js";
 import { parseTsc } from "../parsers/parseTsc.js";
+import { parseTestOutput } from "../parsers/parseTest.js";
 import { detectProject } from "../project/detectProject.js";
 
 export interface PipeOptions {
   root?: string;
-  tool?: "tsc" | "eslint" | "audit" | "unknown";
+  tool?: "tsc" | "eslint" | "audit" | "test" | "unknown";
   json?: boolean;
   noColor?: boolean;
   verbose?: boolean;
@@ -72,6 +73,9 @@ function parsePipeInput(input: string, tool: PipeOptions["tool"]): NormalizedDia
   }
   if (tool === "audit") {
     return parseNpmAudit(input);
+  }
+  if (tool === "test") {
+    return parseTestOutput(input);
   }
 
   const tscLike = parseTsc(input);
