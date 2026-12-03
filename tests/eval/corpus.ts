@@ -379,5 +379,47 @@ export const evalCorpus: EvalCorpusCase[] = [
       },
     ],
   },
+  {
+    name: "repeated runtime failures share implementation root",
+    files: {
+      "src/user.ts": "export function loadUser() { throw new TypeError('boom'); }\n",
+    },
+    diagnostics: [
+      {
+        id: "runtime-user-a",
+        source: "runtime",
+        severity: "error",
+        category: "runtime",
+        errorType: "TypeError",
+        file: "src/user.ts",
+        line: 1,
+        column: 17,
+        symbol: "loadUser",
+        message: "Cannot read properties of undefined",
+        raw: "fixture",
+      },
+      {
+        id: "runtime-user-b",
+        source: "runtime",
+        severity: "error",
+        category: "runtime",
+        errorType: "TypeError",
+        file: "src/user.ts",
+        line: 1,
+        column: 17,
+        symbol: "loadUser",
+        message: "Cannot read properties of undefined",
+        raw: "fixture",
+      },
+    ],
+    expectedCauses: [
+      {
+        id: "runtime-load-user",
+        diagnosticIds: ["runtime-user-a", "runtime-user-b"],
+        rootFile: "src/user.ts",
+        expectedTitle: "Runtime error: TypeError in loadUser",
+      },
+    ],
+  },
 
 ];
