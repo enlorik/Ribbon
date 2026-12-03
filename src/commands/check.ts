@@ -1,5 +1,6 @@
 import path from "node:path";
 import { clusterCauseRibbons } from "../core/cluster.js";
+import { inferCauseRelationships, orderClustersByCausality } from "../core/relationships.js";
 import { buildProjectIndex } from "../project/projectIndex.js";
 import { formatCheckOutput, summarizeToolFailure } from "../core/formatOutput.js";
 import { toJsonOutput } from "../core/jsonOutput.js";
@@ -90,8 +91,12 @@ export async function runCheck(options: CheckOptions): Promise<number> {
     const clusterOpts = projectIndex !== undefined
       ? { maxFiles, projectIndex }
       : { maxFiles };
-    const clusters = clusterCauseRibbons(diagnostics, project, clusterOpts);
-    const result: CheckResult = { project, diagnostics, clusters, toolRuns };
+    const rawClusters = clusterCauseRibbons(diagnostics, project, clusterOpts);
+    const relationships = projectIndex
+      ? inferCauseRelationships(rawClusters, projectIndex)
+      : [];
+    const clusters = orderClustersByCausality(rawClusters, relationships);
+    const result: CheckResult = { project, diagnostics, clusters, relationships, toolRuns };
 
     const canColor = !options.noColor && Boolean(process.stdout.isTTY);
     if (options.json) {
