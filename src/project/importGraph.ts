@@ -19,7 +19,7 @@ interface GraphFile {
 
 interface StaticModuleSpecifier {
   text: string;
-  mode: ts.ModuleKind.ESNext | ts.ModuleKind.CommonJS;
+  mode: ts.ModuleKind.ESNext | ts.ModuleKind.CommonJS | undefined;
 }
 
 export function buildImportGraph(
@@ -83,15 +83,25 @@ export function buildImportGraph(
   )) {
     const edges = new Set<string>();
     const containingFile = path.resolve(projectRoot, file.relativePath);
+    const impliedNodeFormat = ts.getImpliedNodeFormatForFile(
+      containingFile,
+      undefined,
+      host,
+      compilerOptions,
+    );
+    const sourceFileOptions: ts.CreateSourceFileOptions =
+      impliedNodeFormat === undefined
+        ? { languageVersion: ts.ScriptTarget.Latest }
+        : { languageVersion: ts.ScriptTarget.Latest, impliedNodeFormat };
     const sourceFile = ts.createSourceFile(
       containingFile,
       file.text,
-      ts.ScriptTarget.Latest,
+      sourceFileOptions,
       false,
       scriptKindFor(file.relativePath),
     );
 
-    for (const specifier of collectStaticModuleSpecifiers(sourceFile)) {
+    for (const specifier of collectStaticModuleSpecifiers(sourceFile, compilerOptions)) {
       const resolved = ts.resolveModuleName(
         specifier.text,
         containingFile,
@@ -154,14 +164,18 @@ export function isReachable(
   return false;
 }
 
-function collectStaticModuleSpecifiers(sourceFile: ts.SourceFile): StaticModuleSpecifier[] {
+function collectStaticModuleSpecifiers(
+  sourceFile: ts.SourceFile,
+  compilerOptions: ts.CompilerOptions,
+): StaticModuleSpecifier[] {
   const specifiers = new Map<string, StaticModuleSpecifier>();
 
-  const add = (
-    text: string,
-    mode: ts.ModuleKind.ESNext | ts.ModuleKind.CommonJS,
-  ): void => {
-    specifiers.set(`${mode}:${text}`, { text, mode });
+  const add = (usage: ts.StringLiteralLike): void => {
+    const mode = ts.getModeForUsageLocation(sourceFile, usage, compilerOptions);
+    specifiers.set(`${mode ?? "default"}:${usage.text}`, {
+      text: usage.text,
+      mode,
+    });
   };
 
   const visit = (node: ts.Node): void => {
@@ -170,14 +184,14 @@ function collectStaticModuleSpecifiers(sourceFile: ts.SourceFile): StaticModuleS
       node.moduleSpecifier &&
       ts.isStringLiteralLike(node.moduleSpecifier)
     ) {
-      add(node.moduleSpecifier.text, ts.ModuleKind.ESNext);
+      add(node.moduleSpecifier);
     } else if (
       ts.isImportEqualsDeclaration(node) &&
       ts.isExternalModuleReference(node.moduleReference) &&
       node.moduleReference.expression &&
       ts.isStringLiteralLike(node.moduleReference.expression)
     ) {
-      add(node.moduleReference.expression.text, ts.ModuleKind.CommonJS);
+      add(node.moduleReference.expression);
     } else if (
       ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
@@ -186,7 +200,7 @@ function collectStaticModuleSpecifiers(sourceFile: ts.SourceFile): StaticModuleS
     ) {
       const argument = node.arguments[0];
       if (argument && ts.isStringLiteralLike(argument)) {
-        add(argument.text, ts.ModuleKind.CommonJS);
+        add(argument);
       }
     }
 
@@ -195,7 +209,7 @@ function collectStaticModuleSpecifiers(sourceFile: ts.SourceFile): StaticModuleS
 
   visit(sourceFile);
   return [...specifiers.values()].sort(
-    (a, b) => a.text.localeCompare(b.text) || a.mode - b.mode,
+    (a, b) => a.text.localeCompare(b.text) || (a.mode ?? 0) - (b.mode ?? 0),
   );
 }
 
