@@ -213,6 +213,7 @@ function isIgnoredFrame(file: string): boolean {
   const normalized = file.replace(/\\/g, "/");
   return (
     normalized.includes("/node_modules/") ||
+    normalized.startsWith("node_modules/") ||
     normalized.startsWith("node:") ||
     normalized.startsWith("internal/") ||
     normalized.includes("/internal/")
