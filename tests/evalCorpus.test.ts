@@ -87,18 +87,18 @@ describe("root-cause evaluation corpus", () => {
     const runs = evalCorpus.map(runFixture);
     const summary = summarizeEvaluations(runs.map((run) => run.evaluation));
 
-    expect(evalCorpus).toHaveLength(11);
-    expect(summary.expectedCauseCount).toBe(14);
-    expect(summary.matchedCauseCount).toBe(14);
-    expect(summary.diagnosticCount).toBe(17);
-    expect(summary.ribbonCount).toBe(14);
-    expect(summary.compressionRatio).toBeCloseTo(17 / 14);
+    expect(evalCorpus).toHaveLength(12);
+    expect(summary.expectedCauseCount).toBe(15);
+    expect(summary.matchedCauseCount).toBe(15);
+    expect(summary.diagnosticCount).toBe(19);
+    expect(summary.ribbonCount).toBe(15);
+    expect(summary.compressionRatio).toBeCloseTo(19 / 15);
     const top1Misses = runs
       .filter((run) => run.evaluation.causes.some((cause) => !cause.top1Hit))
       .map((run) => run.name);
     expect(top1Misses).toEqual([]);
-    expect(summary.top1Hits).toBe(14);
-    expect(summary.top3Hits).toBe(14);
+    expect(summary.top1Hits).toBe(15);
+    expect(summary.top3Hits).toBe(15);
     expect(summary.top1RootAccuracy).toBe(1);
     expect(summary.top3RootAccuracy).toBe(1);
     expect(summary.falseGroupedClusters).toBe(0);
