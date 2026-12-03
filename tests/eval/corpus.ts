@@ -333,5 +333,51 @@ export const evalCorpus: EvalCorpusCase[] = [
       { upstreamCauseId: "broken-user-syntax", downstreamCauseId: "profile-type" },
     ],
   },
+  {
+    name: "repeated test failures share implementation root",
+    files: {
+      "src/cart.ts": "export function calculateTotal() { return 0; }\n",
+      "tests/cart-a.test.ts": "export {};\n",
+      "tests/cart-b.test.ts": "export {};\n",
+    },
+    diagnostics: [
+      {
+        id: "cart-test-a",
+        source: "test",
+        severity: "error",
+        category: "test",
+        file: "src/cart.ts",
+        line: 1,
+        column: 17,
+        symbol: "calculateTotal",
+        testName: "cart > first total",
+        message: "expected 0 to be 10",
+        raw: "fixture",
+        relatedFiles: ["tests/cart-a.test.ts", "src/cart.ts"],
+      },
+      {
+        id: "cart-test-b",
+        source: "test",
+        severity: "error",
+        category: "test",
+        file: "src/cart.ts",
+        line: 1,
+        column: 17,
+        symbol: "calculateTotal",
+        testName: "cart > second total",
+        message: "expected 0 to be 20",
+        raw: "fixture",
+        relatedFiles: ["tests/cart-b.test.ts", "src/cart.ts"],
+      },
+    ],
+    expectedCauses: [
+      {
+        id: "cart-total-tests",
+        diagnosticIds: ["cart-test-a", "cart-test-b"],
+        rootFile: "src/cart.ts",
+        expectedTitle: "Test failure: calculateTotal",
+      },
+    ],
+  },
 
 ];

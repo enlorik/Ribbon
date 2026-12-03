@@ -20,6 +20,13 @@ export type DiagnosticCategory =
   | "runtime"
   | "unknown";
 
+export interface DiagnosticStackFrame {
+  file: string;
+  line?: number;
+  column?: number;
+  functionName?: string;
+}
+
 export interface NormalizedDiagnostic {
   id: string;
   source: DiagnosticSource;
@@ -37,6 +44,10 @@ export interface NormalizedDiagnostic {
   packageName?: string;
   symbol?: string;
   typeName?: string;
+  testName?: string;
+  expected?: string;
+  received?: string;
+  stackFrames?: DiagnosticStackFrame[];
   message: string;
   raw: string;
   toolCommand?: string;
