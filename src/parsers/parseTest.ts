@@ -117,23 +117,63 @@ function collectFailureBlocks(output: string): FailureBlock[] {
 }
 
 function parseStackFrame(line: string): DiagnosticStackFrame | undefined {
-  const cleaned = clean(line);
-  const vitest = cleaned.match(/^\s*❯\s+(?:(.*?)\s+\()?(.+):(\d+):(\d+)\)?\s*$/);
-  const jest = cleaned.match(/^\s*at\s+(?:(.*?)\s+\()?(.+):(\d+):(\d+)\)?\s*$/);
-  const match = vitest ?? jest;
-  if (!match) return undefined;
+  const cleaned = clean(line).trim();
+  let body: string | undefined;
+  if (cleaned.startsWith("❯")) {
+    body = cleaned.slice(1).trim();
+  } else if (cleaned.startsWith("at ")) {
+    body = cleaned.slice(3).trim();
+  }
+  if (!body) return undefined;
 
-  const file = normalizeFrameFile(match[2] ?? "");
+  const location = body.match(/^(.*):(\d+):(\d+)\)?$/);
+  if (!location?.[1]) return undefined;
+
+  const prefix = location[1].trim();
+  const split = splitFramePrefix(prefix);
+  const file = normalizeFrameFile(split.file);
   if (!file) return undefined;
 
   const frame: DiagnosticStackFrame = {
     file,
-    line: Number(match[3]),
-    column: Number(match[4]),
+    line: Number(location[2]),
+    column: Number(location[3]),
   };
-  const functionName = match[1]?.trim();
-  if (functionName) frame.functionName = functionName;
+  if (split.functionName) frame.functionName = split.functionName;
   return frame;
+}
+
+function splitFramePrefix(prefix: string): { file: string; functionName?: string } {
+  const parenIndex = prefix.lastIndexOf(" (");
+  if (parenIndex > 0) {
+    return {
+      functionName: prefix.slice(0, parenIndex).trim(),
+      file: prefix.slice(parenIndex + 2).trim(),
+    };
+  }
+
+  const lastSpace = prefix.lastIndexOf(" ");
+  if (lastSpace > 0) {
+    const possibleFunction = prefix.slice(0, lastSpace).trim();
+    const possibleFile = prefix.slice(lastSpace + 1).replace(/^\(/, "").trim();
+    if (looksLikeSourcePath(possibleFile)) {
+      return {
+        functionName: possibleFunction,
+        file: possibleFile,
+      };
+    }
+  }
+
+  return { file: prefix.replace(/^\(/, "").trim() };
+}
+
+function looksLikeSourcePath(value: string): boolean {
+  const normalized = value.replace(/\\/g, "/");
+  return (
+    normalized.includes("/") ||
+    /^[A-Za-z]:\//.test(normalized) ||
+    /\.[cm]?[jt]sx?$/.test(normalized)
+  );
 }
 
 function extractAssertionMessage(lines: readonly string[]): string | undefined {
