@@ -145,7 +145,7 @@ export function rankOriginCandidates(
   }
 
   if (typeName !== undefined || (symbol !== undefined && !typeName)) {
-    const graph = buildImportGraph(
+    const graph = options.projectIndex?.importGraph ?? buildImportGraph(
       indexedFiles,
       compilerOptions ? { projectRoot, compilerOptions } : { projectRoot },
     );
