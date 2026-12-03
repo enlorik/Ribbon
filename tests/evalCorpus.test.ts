@@ -78,6 +78,10 @@ describe("root-cause evaluation corpus", () => {
     expect(summary.diagnosticCount).toBe(12);
     expect(summary.ribbonCount).toBe(10);
     expect(summary.compressionRatio).toBeCloseTo(12 / 10);
+    const top1Misses = runs
+      .filter((run) => run.evaluation.causes.some((cause) => !cause.top1Hit))
+      .map((run) => run.name);
+    expect(top1Misses).toEqual([]);
     expect(summary.top1Hits).toBe(10);
     expect(summary.top3Hits).toBe(10);
     expect(summary.top1RootAccuracy).toBe(1);
