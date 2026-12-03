@@ -49,6 +49,14 @@ export interface OriginCandidate {
   reasons: string[];
 }
 
+export interface CauseRelationship {
+  upstreamClusterId: string;
+  downstreamClusterId: string;
+  score: number;
+  confidence: number;
+  reasons: string[];
+}
+
 export interface CauseCluster {
   id: string;
   title: string;
@@ -67,6 +75,7 @@ export interface CheckResult {
   project: ProjectInfo;
   diagnostics: NormalizedDiagnostic[];
   clusters: CauseCluster[];
+  relationships: CauseRelationship[];
   toolRuns: ToolRunResult[];
 }
 
