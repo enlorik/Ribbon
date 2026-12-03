@@ -4,6 +4,7 @@ import { normalizeSlashes } from "../utils/paths.js";
 import { discoverProjectFiles } from "../project/discoverFiles.js";
 import { buildImportGraph, isReachable } from "../project/importGraph.js";
 import type { IndexedProjectFile, ProjectIndex } from "../project/projectIndex.js";
+import { readTsconfigCompilerOptions } from "../project/tsconfigCompiler.js";
 import { readTsconfigPaths, resolveTsconfigAlias } from "../project/tsconfigPaths.js";
 import type { CauseCluster, OriginCandidate, ProjectInfo } from "./types.js";
 
@@ -27,6 +28,9 @@ export function rankOriginCandidates(
   const tsconfigPathsData = options.projectIndex !== undefined
     ? options.projectIndex.tsconfigPaths
     : (projectInfo?.tsconfigPath ? readTsconfigPaths(projectInfo.tsconfigPath) : undefined);
+  const compilerOptions = options.projectIndex !== undefined
+    ? options.projectIndex.compilerOptions
+    : (projectInfo?.tsconfigPath ? readTsconfigCompilerOptions(projectInfo.tsconfigPath) : undefined);
 
   const add = (file: string, points: number, reason: string): void => {
     const normalized = toCandidatePath(projectRoot, file);
@@ -141,7 +145,10 @@ export function rankOriginCandidates(
   }
 
   if (typeName !== undefined || (symbol !== undefined && !typeName)) {
-    const graph = buildImportGraph(indexedFiles, tsconfigPathsData);
+    const graph = options.projectIndex?.importGraph ?? buildImportGraph(
+      indexedFiles,
+      compilerOptions ? { projectRoot, compilerOptions } : { projectRoot },
+    );
 
     const diagRelPaths = cluster.diagnostics
       .filter((d) => d.file)

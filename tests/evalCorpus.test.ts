@@ -72,28 +72,32 @@ describe("root-cause evaluation corpus", () => {
     const runs = evalCorpus.map(runFixture);
     const summary = summarizeEvaluations(runs.map((run) => run.evaluation));
 
-    expect(evalCorpus).toHaveLength(5);
-    expect(summary.expectedCauseCount).toBe(6);
-    expect(summary.matchedCauseCount).toBe(6);
-    expect(summary.diagnosticCount).toBe(8);
-    expect(summary.ribbonCount).toBe(6);
-    expect(summary.compressionRatio).toBeCloseTo(8 / 6);
-    expect(summary.top1Hits).toBe(5);
-    expect(summary.top3Hits).toBe(6);
-    expect(summary.top1RootAccuracy).toBeCloseTo(5 / 6);
+    expect(evalCorpus).toHaveLength(9);
+    expect(summary.expectedCauseCount).toBe(10);
+    expect(summary.matchedCauseCount).toBe(10);
+    expect(summary.diagnosticCount).toBe(12);
+    expect(summary.ribbonCount).toBe(10);
+    expect(summary.compressionRatio).toBeCloseTo(12 / 10);
+    const top1Misses = runs
+      .filter((run) => run.evaluation.causes.some((cause) => !cause.top1Hit))
+      .map((run) => run.name);
+    expect(top1Misses).toEqual([]);
+    expect(summary.top1Hits).toBe(10);
+    expect(summary.top3Hits).toBe(10);
+    expect(summary.top1RootAccuracy).toBe(1);
     expect(summary.top3RootAccuracy).toBe(1);
     expect(summary.falseGroupedClusters).toBe(0);
     expect(summary.splitCauses).toBe(0);
     expect(summary.deterministic).toBe(true);
   });
 
-  it("keeps the known general-wildcard alias gap visible rather than hiding it", () => {
+  it("resolves the previous general-wildcard alias limitation", () => {
     const run = runFixture(
       evalCorpus.find((fixture) => fixture.name === "known wildcard alias limitation")!,
     );
     const cause = run.evaluation.causes[0];
 
-    expect(cause?.top1Hit).toBe(false);
+    expect(cause?.top1Hit).toBe(true);
     expect(cause?.top3Hit).toBe(true);
   });
 

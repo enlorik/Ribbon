@@ -144,6 +144,61 @@ describe("buildImportGraph", () => {
     const graph = buildImportGraph(files);
     expect(graph.outgoing.get("src/a.ts")?.size).toBe(0);
   });
+
+  it("resolves TypeScript import-equals external module references", () => {
+    const files = [
+      { relativePath: "src/a.ts", text: "import b = require('./b.js');\nexport { b };\n" },
+      { relativePath: "src/b.ts", text: "export const value = 1;\n" },
+    ];
+    const graph = buildImportGraph(files);
+    expect(graph.outgoing.get("src/a.ts")).toContain("src/b.ts");
+  });
+
+  it("resolves static CommonJS require calls", () => {
+    const files = [
+      { relativePath: "src/a.ts", text: "const b = require('./b.js');\nexport { b };\n" },
+      { relativePath: "src/b.ts", text: "export const value = 1;\n" },
+    ];
+    const graph = buildImportGraph(files);
+    expect(graph.outgoing.get("src/a.ts")).toContain("src/b.ts");
+  });
+
+  it("ignores import-looking text inside template literals", () => {
+    const files = [
+      { relativePath: "src/a.ts", text: "const note = \\x60copied from './legacy/user'\\x60;\n" },
+      { relativePath: "src/legacy/user.ts", text: "" },
+    ];
+    const graph = buildImportGraph(files);
+    expect(graph.outgoing.get("src/a.ts")?.size).toBe(0);
+  });
+
+  it("preserves NodeNext import versus require conditions", () => {
+    const files = [
+      {
+        relativePath: "package.json",
+        text: JSON.stringify({
+          type: "module",
+          imports: {
+            "#user": {
+              import: "./src/import-user.ts",
+              require: "./src/require-user.ts",
+            },
+          },
+        }),
+      },
+      { relativePath: "src/main.mts", text: "import type { User } from '#user';\n" },
+      { relativePath: "src/main.cts", text: "const user = require('#user');\nexport = user;\n" },
+      { relativePath: "src/import-user.ts", text: "export interface User { source: 'import' }\n" },
+      { relativePath: "src/require-user.ts", text: "export interface User { source: 'require' }\n" },
+    ];
+
+    const graph = buildImportGraph(files);
+
+    expect(graph.outgoing.get("src/main.mts")).toContain("src/import-user.ts");
+    expect(graph.outgoing.get("src/main.mts")).not.toContain("src/require-user.ts");
+    expect(graph.outgoing.get("src/main.cts")).toContain("src/require-user.ts");
+    expect(graph.outgoing.get("src/main.cts")).not.toContain("src/import-user.ts");
+  });
 });
 
 describe("isReachable", () => {

@@ -112,13 +112,15 @@ It measures the product behavior rather than only individual heuristics:
 - split expected causes
 - deterministic output across repeated runs
 
-The current baseline intentionally includes a known-hard general `tsconfig.paths` wildcard case so the benchmark exposes a real limitation instead of being tuned to 100%:
+The corpus now includes general `tsconfig.paths` wildcards, inherited compiler options, re-export chains, runtime-extension imports, declaration files, duplicate definitions, and import-looking text that must not become graph edges.
 
-- 5 fixture projects
-- 6 labeled root causes
-- 8 diagnostics → 6 cause ribbons
-- top-1 root-file accuracy: 5/6 (83.3%)
-- top-3 root-file accuracy: 6/6 (100%)
+Current measured baseline:
+
+- 9 fixture projects
+- 10 labeled root causes
+- 12 diagnostics → 10 cause ribbons
+- top-1 root-file accuracy: 10/10 (100%)
+- top-3 root-file accuracy: 10/10 (100%)
 - false-grouped ribbons: 0
 - split causes: 0
 - deterministic: yes
@@ -145,4 +147,4 @@ When a new GitHub Actions workflow is introduced from a pull request for the fir
 
 **Why definition outranks error location in scoring** — The origin scorer gives +40 to the file that defines a missing type or symbol, and +20 to each file where a diagnostic appears. Those weights encode the real goal: the eighteen error sites are symptoms, and the one file containing `interface User` is where a single edit fixes all of them. Each ranked file carries its reasons — the output is meant to be an argument you can disagree with, not a black-box recommendation.
 
-**Known limits** — Ribbon now uses lightweight static import reachability: definition files reachable from the diagnostic file via `import`/`export` edges score higher than unrelated matches. This is not full TypeScript module resolution — dynamic imports, complex package re-exports, and path mappings beyond tsconfig `paths` remain outside scope. Confidence values (0.9, 0.85, 0.45) are hand-set priors, not calibrated probabilities.
+**Known limits** — Ribbon now builds project-local import reachability from the TypeScript AST and TypeScript's module resolver, including normal `tsconfig` inheritance/path semantics. Dynamic/computed imports and dependencies that resolve outside the indexed project remain non-edges by design. Definition discovery and confidence values are still heuristic: symbol/type definitions are found by lightweight content scans, and confidence values (0.9, 0.85, 0.45) are hand-set priors rather than calibrated probabilities.
