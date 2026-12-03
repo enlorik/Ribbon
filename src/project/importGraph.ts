@@ -97,7 +97,7 @@ export function buildImportGraph(
       containingFile,
       file.text,
       sourceFileOptions,
-      false,
+      true,
       scriptKindFor(file.relativePath),
     );
 
