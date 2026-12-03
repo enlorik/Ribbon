@@ -3,6 +3,7 @@ export type DiagnosticSource =
   | "eslint"
   | "npm-audit"
   | "test"
+  | "runtime"
   | "pipe"
   | "unknown";
 
@@ -44,6 +45,7 @@ export interface NormalizedDiagnostic {
   packageName?: string;
   symbol?: string;
   typeName?: string;
+  errorType?: string;
   testName?: string;
   expected?: string;
   received?: string;

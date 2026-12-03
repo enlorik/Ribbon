@@ -121,6 +121,12 @@ function keyForDiagnostic(diagnostic: NormalizedDiagnostic): string {
       ?? diagnostic.message;
     return `test:${origin}`;
   }
+  if (diagnostic.source === "runtime") {
+    const origin = diagnostic.symbol
+      ?? (diagnostic.file ? `${diagnostic.file}:${diagnostic.line ?? 0}` : undefined)
+      ?? diagnostic.message;
+    return `runtime:${diagnostic.errorType ?? "error"}:${origin}`;
+  }
   if (diagnostic.source === "pipe" || diagnostic.source === "unknown") {
     return `${diagnostic.source}:${diagnostic.category}:${diagnostic.file ?? "unknown"}`;
   }
@@ -140,7 +146,7 @@ function confidenceFor(items: NormalizedDiagnostic[], category: DiagnosticCatego
   if (key.startsWith("audit:")) {
     return 0.9;
   }
-  if (key.startsWith("test:")) {
+  if (key.startsWith("test:") || key.startsWith("runtime:")) {
     return 0.8;
   }
   if (key.startsWith("ts:syntax:")) {
@@ -185,6 +191,12 @@ function titleFor(anchor: NormalizedDiagnostic | undefined, key: string): string
       ?? anchor.message;
     return `Test failure: ${origin}`;
   }
+  if (key.startsWith("runtime:")) {
+    const origin = anchor.symbol
+      ?? (anchor.file ? `${anchor.file}:${anchor.line ?? "?"}` : undefined)
+      ?? anchor.message;
+    return `Runtime error: ${anchor.errorType ?? "Error"} in ${origin}`;
+  }
   if (key.startsWith("ts:syntax")) {
     return `Syntax issue near ${(anchor.file ?? "unknown file")}:${anchor.line ?? "?"}`;
   }
@@ -210,6 +222,8 @@ function actionFor(category: DiagnosticCategory, items: NormalizedDiagnostic[]):
       return "Inspect the expected type at the anchor diagnostic and the value being passed.";
     case "test":
       return "Inspect the first project-local implementation frame, then rerun the failing tests.";
+    case "runtime":
+      return "Inspect the first project-local stack frame, then reproduce the runtime failure.";
     default:
       return "Inspect the anchor diagnostic and rerun Ribbon after one focused fix.";
   }
