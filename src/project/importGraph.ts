@@ -17,6 +17,11 @@ interface GraphFile {
   text: string;
 }
 
+interface StaticModuleSpecifier {
+  text: string;
+  mode: ts.ModuleKind.ESNext | ts.ModuleKind.CommonJS;
+}
+
 export function buildImportGraph(
   files: ReadonlyArray<GraphFile>,
   options: ImportGraphOptions | TsconfigPathsData = {},
@@ -88,10 +93,13 @@ export function buildImportGraph(
 
     for (const specifier of collectStaticModuleSpecifiers(sourceFile)) {
       const resolved = ts.resolveModuleName(
-        specifier,
+        specifier.text,
         containingFile,
         compilerOptions,
         host,
+        undefined,
+        undefined,
+        specifier.mode,
       ).resolvedModule;
 
       const indexedTarget = resolved
@@ -104,7 +112,7 @@ export function buildImportGraph(
       }
 
       const fallback = fallbackRelativeResolution(
-        specifier,
+        specifier.text,
         file.relativePath,
         byRelativePath,
       );
@@ -146,8 +154,15 @@ export function isReachable(
   return false;
 }
 
-function collectStaticModuleSpecifiers(sourceFile: ts.SourceFile): string[] {
-  const specifiers = new Set<string>();
+function collectStaticModuleSpecifiers(sourceFile: ts.SourceFile): StaticModuleSpecifier[] {
+  const specifiers = new Map<string, StaticModuleSpecifier>();
+
+  const add = (
+    text: string,
+    mode: ts.ModuleKind.ESNext | ts.ModuleKind.CommonJS,
+  ): void => {
+    specifiers.set(`${mode}:${text}`, { text, mode });
+  };
 
   const visit = (node: ts.Node): void => {
     if (
@@ -155,14 +170,14 @@ function collectStaticModuleSpecifiers(sourceFile: ts.SourceFile): string[] {
       node.moduleSpecifier &&
       ts.isStringLiteralLike(node.moduleSpecifier)
     ) {
-      specifiers.add(node.moduleSpecifier.text);
+      add(node.moduleSpecifier.text, ts.ModuleKind.ESNext);
     } else if (
       ts.isImportEqualsDeclaration(node) &&
       ts.isExternalModuleReference(node.moduleReference) &&
       node.moduleReference.expression &&
       ts.isStringLiteralLike(node.moduleReference.expression)
     ) {
-      specifiers.add(node.moduleReference.expression.text);
+      add(node.moduleReference.expression.text, ts.ModuleKind.CommonJS);
     } else if (
       ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
@@ -171,7 +186,7 @@ function collectStaticModuleSpecifiers(sourceFile: ts.SourceFile): string[] {
     ) {
       const argument = node.arguments[0];
       if (argument && ts.isStringLiteralLike(argument)) {
-        specifiers.add(argument.text);
+        add(argument.text, ts.ModuleKind.CommonJS);
       }
     }
 
@@ -179,7 +194,9 @@ function collectStaticModuleSpecifiers(sourceFile: ts.SourceFile): string[] {
   };
 
   visit(sourceFile);
-  return [...specifiers].sort();
+  return [...specifiers.values()].sort(
+    (a, b) => a.text.localeCompare(b.text) || a.mode - b.mode,
+  );
 }
 
 function fallbackRelativeResolution(
