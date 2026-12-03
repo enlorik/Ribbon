@@ -1,4 +1,4 @@
-import type { ExpectedCause } from "../../src/eval/evaluate.js";
+import type { ExpectedCause, ExpectedRelationship } from "../../src/eval/evaluate.js";
 import type { NormalizedDiagnostic } from "../../src/core/types.js";
 
 export interface EvalCorpusCase {
@@ -7,6 +7,7 @@ export interface EvalCorpusCase {
   tsconfig?: string;
   diagnostics: NormalizedDiagnostic[];
   expectedCauses: ExpectedCause[];
+  expectedRelationships?: ExpectedRelationship[];
 }
 
 function missingProperty(
@@ -267,6 +268,69 @@ export const evalCorpus: EvalCorpusCase[] = [
         rootFile: "src/models/user.ts",
         expectedTitle: "Missing property: User.name",
       },
+    ],
+  },
+  {
+    name: "multi-family upstream syntax cascade",
+    files: {
+      "src/types/user.ts": "export interface User { id: string\n",
+      "src/Profile.tsx": [
+        "import type { User } from './types/user.js';",
+        "export const profile = (u: User) => u.name;",
+        "export const label: string = 42;",
+        "",
+      ].join("\n"),
+    },
+    diagnostics: [
+      {
+        id: "cascade-syntax",
+        source: "typescript",
+        severity: "error",
+        category: "syntax",
+        file: "src/types/user.ts",
+        line: 1,
+        column: 35,
+        code: "TS1005",
+        message: "'}' expected.",
+        raw: "src/types/user.ts(1,35): error TS1005: '}' expected.",
+      },
+      missingProperty("cascade-name", "src/Profile.tsx", "User", "name", 2),
+      {
+        id: "cascade-type",
+        source: "typescript",
+        severity: "error",
+        category: "type",
+        file: "src/Profile.tsx",
+        line: 3,
+        column: 14,
+        code: "TS2322",
+        message: "Type 'number' is not assignable to type 'string'.",
+        raw: "src/Profile.tsx(3,14): error TS2322: Type 'number' is not assignable to type 'string'.",
+      },
+    ],
+    expectedCauses: [
+      {
+        id: "broken-user-syntax",
+        diagnosticIds: ["cascade-syntax"],
+        rootFile: "src/types/user.ts",
+        expectedTitle: "Syntax issue near src/types/user.ts:1",
+      },
+      {
+        id: "profile-name",
+        diagnosticIds: ["cascade-name"],
+        rootFile: "src/types/user.ts",
+        expectedTitle: "Missing property: User.name",
+      },
+      {
+        id: "profile-type",
+        diagnosticIds: ["cascade-type"],
+        rootFile: "src/Profile.tsx",
+        expectedTitle: "Type mismatch: TS2322",
+      },
+    ],
+    expectedRelationships: [
+      { upstreamCauseId: "broken-user-syntax", downstreamCauseId: "profile-name" },
+      { upstreamCauseId: "broken-user-syntax", downstreamCauseId: "profile-type" },
     ],
   },
 
