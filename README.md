@@ -37,7 +37,7 @@ ribbon doctor
 
 ## Pipe mode
 
-Pipe mode reads diagnostic output from stdin. Structured tool modes (`--tool tsc`, `--tool eslint`, `--tool audit`) are more reliable than unknown mode because they know the exact output format.
+Pipe mode reads diagnostic output from stdin. Structured tool modes (`--tool tsc`, `--tool eslint`, `--tool audit`, `--tool test`) are more reliable than unknown mode because they know the exact output format.
 
 ```bash
 # TypeScript — structured mode (recommended)
@@ -49,6 +49,9 @@ npx eslint . --format json | ribbon pipe --tool eslint
 # npm audit — structured mode (recommended)
 npm audit --json | ribbon pipe --tool audit
 
+# Vitest/Jest text failures — structured mode
+npm test 2>&1 | ribbon pipe --tool test
+
 # Unknown output — falls back to generic parsing
 some-command 2>&1 | ribbon pipe
 ```
@@ -59,6 +62,7 @@ some-command 2>&1 | ribbon pipe
 - Running TypeScript and ESLint checks when available
 - Optional npm audit parsing (npm lockfile path only in v1)
 - Parsing and normalizing diagnostics into one model
+- Vitest/Jest-style failure parsing with project-local stack-frame origins
 - Deterministic clustering into cause ribbons
 - Origin candidate ranking (top files to inspect first)
 - Conservative upstream/downstream relationships between cause ribbons
@@ -121,11 +125,11 @@ The corpus now includes general `tsconfig.paths` wildcards, inherited compiler o
 
 Current measured baseline:
 
-- 10 fixture projects
-- 13 labeled root causes
-- 15 diagnostics → 13 cause ribbons
-- top-1 root-file accuracy: 13/13 (100%)
-- top-3 root-file accuracy: 13/13 (100%)
+- 11 fixture projects
+- 14 labeled root causes
+- 17 diagnostics → 14 cause ribbons
+- top-1 root-file accuracy: 14/14 (100%)
+- top-3 root-file accuracy: 14/14 (100%)
 - labeled upstream relationships: 2/2 (100%)
 - unexpected causal relationships: 0
 - false-grouped ribbons: 0
