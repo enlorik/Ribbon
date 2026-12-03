@@ -1,6 +1,7 @@
 import path from "node:path";
 import ts from "typescript";
 import { normalizeSlashes } from "../utils/paths.js";
+import type { TsconfigPathsData } from "./tsconfigPaths.js";
 
 export interface ImportGraph {
   outgoing: Map<string, Set<string>>;
@@ -18,17 +19,16 @@ interface GraphFile {
 
 export function buildImportGraph(
   files: ReadonlyArray<GraphFile>,
-  options: ImportGraphOptions = {},
+  options: ImportGraphOptions | TsconfigPathsData = {},
 ): ImportGraph {
-  const projectRoot = path.resolve(
-    options.projectRoot ?? path.join(process.cwd(), ".ribbon-virtual-project"),
-  );
+  const normalizedOptions = normalizeGraphOptions(options);
+  const projectRoot = normalizedOptions.projectRoot;
   const compilerOptions: ts.CompilerOptions = {
     module: ts.ModuleKind.NodeNext,
     moduleResolution: ts.ModuleResolutionKind.NodeNext,
     allowJs: true,
     jsx: ts.JsxEmit.Preserve,
-    ...options.compilerOptions,
+    ...normalizedOptions.compilerOptions,
   };
 
   const byAbsolutePath = new Map<string, GraphFile>();
@@ -244,4 +244,33 @@ function scriptKindFor(fileName: string): ts.ScriptKind {
 
 function normalizeAbsolute(fileName: string): string {
   return normalizeSlashes(path.resolve(fileName));
+}
+
+
+function normalizeGraphOptions(
+  options: ImportGraphOptions | TsconfigPathsData,
+): { projectRoot: string; compilerOptions: ts.CompilerOptions } {
+  const isModern = "projectRoot" in options || "compilerOptions" in options;
+  const projectRoot = path.resolve(
+    isModern && options.projectRoot
+      ? options.projectRoot
+      : path.join(process.cwd(), ".ribbon-virtual-project"),
+  );
+
+  if (isModern) {
+    return {
+      projectRoot,
+      compilerOptions: options.compilerOptions ?? {},
+    };
+  }
+
+  const compilerOptions: ts.CompilerOptions = {};
+  if (options.baseUrl !== undefined) {
+    compilerOptions.baseUrl = path.resolve(projectRoot, options.baseUrl);
+  }
+  if (options.paths !== undefined) {
+    compilerOptions.paths = options.paths;
+  }
+
+  return { projectRoot, compilerOptions };
 }
