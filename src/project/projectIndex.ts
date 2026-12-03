@@ -3,6 +3,7 @@ import { readTextFile } from "../utils/fs.js";
 import { normalizeSlashes } from "../utils/paths.js";
 import { discoverProjectFiles } from "./discoverFiles.js";
 import type { CompilerOptions } from "typescript";
+import { buildImportGraph, type ImportGraph } from "./importGraph.js";
 import { readTsconfigCompilerOptions } from "./tsconfigCompiler.js";
 import type { TsconfigPathsData } from "./tsconfigPaths.js";
 import { readTsconfigPaths } from "./tsconfigPaths.js";
@@ -20,6 +21,7 @@ export interface ProjectIndex {
   byRelativePath: Map<string, IndexedProjectFile>;
   tsconfigPaths?: TsconfigPathsData | undefined;
   compilerOptions?: CompilerOptions | undefined;
+  importGraph: ImportGraph;
 }
 
 export function buildProjectIndex(root: string, maxFiles: number, tsconfigPath?: string): ProjectIndex {
@@ -42,6 +44,10 @@ export function buildProjectIndex(root: string, maxFiles: number, tsconfigPath?:
 
   const tsconfigPaths = tsconfigPath ? readTsconfigPaths(tsconfigPath) : undefined;
   const compilerOptions = tsconfigPath ? readTsconfigCompilerOptions(tsconfigPath) : undefined;
+  const importGraph = buildImportGraph(
+    files,
+    compilerOptions ? { projectRoot: root, compilerOptions } : { projectRoot: root },
+  );
 
-  return { root, files, byRelativePath, tsconfigPaths, compilerOptions };
+  return { root, files, byRelativePath, tsconfigPaths, compilerOptions, importGraph };
 }
