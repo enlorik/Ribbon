@@ -114,6 +114,13 @@ function keyForDiagnostic(diagnostic: NormalizedDiagnostic): string {
   if (diagnostic.source === "npm-audit") {
     return `audit:${diagnostic.packageName ?? "unknown"}`;
   }
+  if (diagnostic.source === "test") {
+    const origin = diagnostic.symbol
+      ?? (diagnostic.file ? `${diagnostic.file}:${diagnostic.line ?? 0}` : undefined)
+      ?? diagnostic.testName
+      ?? diagnostic.message;
+    return `test:${origin}`;
+  }
   if (diagnostic.source === "pipe" || diagnostic.source === "unknown") {
     return `${diagnostic.source}:${diagnostic.category}:${diagnostic.file ?? "unknown"}`;
   }
@@ -132,6 +139,9 @@ function confidenceFor(items: NormalizedDiagnostic[], category: DiagnosticCatego
   }
   if (key.startsWith("audit:")) {
     return 0.9;
+  }
+  if (key.startsWith("test:")) {
+    return 0.8;
   }
   if (key.startsWith("ts:syntax:")) {
     return 0.75;
@@ -168,6 +178,13 @@ function titleFor(anchor: NormalizedDiagnostic | undefined, key: string): string
   if (key.startsWith("audit:")) {
     return `Vulnerable dependency: ${anchor.packageName ?? "unknown"}`;
   }
+  if (key.startsWith("test:")) {
+    const origin = anchor.symbol
+      ?? (anchor.file ? `${anchor.file}:${anchor.line ?? "?"}` : undefined)
+      ?? anchor.testName
+      ?? anchor.message;
+    return `Test failure: ${origin}`;
+  }
   if (key.startsWith("ts:syntax")) {
     return `Syntax issue near ${(anchor.file ?? "unknown file")}:${anchor.line ?? "?"}`;
   }
@@ -191,6 +208,8 @@ function actionFor(category: DiagnosticCategory, items: NormalizedDiagnostic[]):
       return "Inspect the dependency path and update the vulnerable package if safe.";
     case "type":
       return "Inspect the expected type at the anchor diagnostic and the value being passed.";
+    case "test":
+      return "Inspect the first project-local implementation frame, then rerun the failing tests.";
     default:
       return "Inspect the anchor diagnostic and rerun Ribbon after one focused fix.";
   }
