@@ -104,6 +104,40 @@ describe("runWatch --once", () => {
     expect(output).toContain("Type mismatch: TS2322");
   });
 
+  it("closes cleanly and returns 2 on asynchronous watcher errors", async () => {
+    let onError: ((error: Error) => void) | undefined;
+    let closed = false;
+    let stderr = "";
+
+    const promise = runWatch(
+      { noColor: true },
+      {
+        collect: async () => ({ result: result(), exitCode: 1 }),
+        createWatcher: () => ({
+          close() {
+            closed = true;
+          },
+          onError(handler) {
+            onError = handler;
+          },
+        }),
+        writeStdout: () => {},
+        writeStderr: (value) => {
+          stderr += value;
+        },
+      },
+    );
+
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(onError).toBeDefined();
+    onError!(new Error("watch broke"));
+
+    await expect(promise).resolves.toBe(2);
+    expect(closed).toBe(true);
+    expect(stderr).toContain("filesystem error");
+    expect(stderr).toContain("watch broke");
+  });
+
   it("returns 2 when the initial structured check throws", async () => {
     let error = "";
 
