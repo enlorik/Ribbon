@@ -42,7 +42,7 @@ program
   .command("pipe")
   .description("Parse terminal output from stdin and create cause ribbons")
   .option("--root <path>", "Project root. Default cwd.")
-  .option("--tool <tool>", "tsc|eslint|audit|unknown", "unknown")
+  .option("--tool <tool>", "tsc|eslint|audit|test|unknown", "unknown")
   .option("--json", "Print JSON only")
   .option("--no-color", "Disable terminal color")
   .option("--verbose", "Include additional details")
