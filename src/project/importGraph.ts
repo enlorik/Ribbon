@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { normalizeSlashes } from "../utils/paths.js";
@@ -283,7 +284,7 @@ function normalizeGraphOptions(
 ): { projectRoot: string; compilerOptions: ts.CompilerOptions } {
   if (isImportGraphOptions(options)) {
     const projectRoot = path.resolve(
-      options.projectRoot ?? path.join(process.cwd(), ".ribbon-virtual-project"),
+      options.projectRoot ?? path.join(os.tmpdir(), "ribbon-virtual-project"),
     );
     return {
       projectRoot,
@@ -291,7 +292,7 @@ function normalizeGraphOptions(
     };
   }
 
-  const projectRoot = path.resolve(path.join(process.cwd(), ".ribbon-virtual-project"));
+  const projectRoot = path.resolve(path.join(os.tmpdir(), "ribbon-virtual-project"));
   const compilerOptions: ts.CompilerOptions = {};
   if (options.baseUrl !== undefined) {
     compilerOptions.baseUrl = path.resolve(projectRoot, options.baseUrl);
