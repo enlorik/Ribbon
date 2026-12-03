@@ -2,6 +2,8 @@ import path from "node:path";
 import { readTextFile } from "../utils/fs.js";
 import { normalizeSlashes } from "../utils/paths.js";
 import { discoverProjectFiles } from "./discoverFiles.js";
+import type { CompilerOptions } from "typescript";
+import { readTsconfigCompilerOptions } from "./tsconfigCompiler.js";
 import type { TsconfigPathsData } from "./tsconfigPaths.js";
 import { readTsconfigPaths } from "./tsconfigPaths.js";
 
@@ -17,6 +19,7 @@ export interface ProjectIndex {
   files: IndexedProjectFile[];
   byRelativePath: Map<string, IndexedProjectFile>;
   tsconfigPaths?: TsconfigPathsData | undefined;
+  compilerOptions?: CompilerOptions | undefined;
 }
 
 export function buildProjectIndex(root: string, maxFiles: number, tsconfigPath?: string): ProjectIndex {
@@ -38,6 +41,7 @@ export function buildProjectIndex(root: string, maxFiles: number, tsconfigPath?:
   }
 
   const tsconfigPaths = tsconfigPath ? readTsconfigPaths(tsconfigPath) : undefined;
+  const compilerOptions = tsconfigPath ? readTsconfigCompilerOptions(tsconfigPath) : undefined;
 
-  return { root, files, byRelativePath, tsconfigPaths };
+  return { root, files, byRelativePath, tsconfigPaths, compilerOptions };
 }
