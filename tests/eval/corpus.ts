@@ -57,10 +57,10 @@ export const evalCorpus: EvalCorpusCase[] = [
   {
     name: "repeated User.name storm",
     files: {
-      "src/types/user.ts": "export interface User { id: string }\\n",
-      "src/Profile.tsx": "import type { User } from './types/user.js';\\nexport const profile = (u: User) => u.name;\\n",
-      "src/Card.tsx": "import type { User } from './types/user.js';\\nexport const card = (u: User) => u.name;\\n",
-      "src/Edit.tsx": "import type { User } from './types/user.js';\\nexport const edit = (u: User) => u.name;\\n",
+      "src/types/user.ts": "export interface User { id: string }\n",
+      "src/Profile.tsx": "import type { User } from './types/user.js';\nexport const profile = (u: User) => u.name;\n",
+      "src/Card.tsx": "import type { User } from './types/user.js';\nexport const card = (u: User) => u.name;\n",
+      "src/Edit.tsx": "import type { User } from './types/user.js';\nexport const edit = (u: User) => u.name;\n",
     },
     diagnostics: [
       missingProperty("user-name-1", "src/Profile.tsx", "User", "name", 2),
@@ -79,9 +79,9 @@ export const evalCorpus: EvalCorpusCase[] = [
   {
     name: "reachable definition beats duplicate",
     files: {
-      "src/types/user.ts": "export interface User { id: string }\\n",
-      "src/legacy/user.ts": "export interface User { id: string }\\n",
-      "src/Profile.tsx": "import type { User } from './types/user.js';\\nexport const profile = (u: User) => u.name;\\n",
+      "src/types/user.ts": "export interface User { id: string }\n",
+      "src/legacy/user.ts": "export interface User { id: string }\n",
+      "src/Profile.tsx": "import type { User } from './types/user.js';\nexport const profile = (u: User) => u.name;\n",
     },
     diagnostics: [
       missingProperty("reachable-user-name", "src/Profile.tsx", "User", "name", 2),
@@ -98,8 +98,8 @@ export const evalCorpus: EvalCorpusCase[] = [
   {
     name: "missing symbol definition",
     files: {
-      "src/lib/client.ts": "export function createClient() { return {}; }\\n",
-      "src/app.ts": "export const app = createClient();\\n",
+      "src/lib/client.ts": "export function createClient() { return {}; }\n",
+      "src/app.ts": "export const app = createClient();\n",
     },
     diagnostics: [
       missingSymbol("missing-client", "src/app.ts", "createClient", 1),
@@ -116,14 +116,14 @@ export const evalCorpus: EvalCorpusCase[] = [
   {
     name: "two independent missing properties",
     files: {
-      "src/types/user.ts": "export interface User { id: string }\\n",
-      "src/types/order.ts": "export interface Order { id: string }\\n",
+      "src/types/user.ts": "export interface User { id: string }\n",
+      "src/types/order.ts": "export interface Order { id: string }\n",
       "src/Dashboard.tsx": [
         "import type { User } from './types/user.js';",
         "import type { Order } from './types/order.js';",
         "export const row = (u: User, o: Order) => [u.name, o.total];",
         "",
-      ].join("\\n"),
+      ].join("\n"),
     },
     diagnostics: [
       missingProperty("dashboard-user-name", "src/Dashboard.tsx", "User", "name", 3),
@@ -147,9 +147,9 @@ export const evalCorpus: EvalCorpusCase[] = [
   {
     name: "known wildcard alias limitation",
     files: {
-      "src/models/user.ts": "export interface User { id: string }\\n",
-      "src/aaa/user.ts": "export interface User { id: string }\\n",
-      "src/Profile.tsx": "import type { User } from 'models/user';\\nexport const profile = (u: User) => u.name;\\n",
+      "src/models/user.ts": "export interface User { id: string }\n",
+      "src/aaa/user.ts": "export interface User { id: string }\n",
+      "src/Profile.tsx": "import type { User } from 'models/user';\nexport const profile = (u: User) => u.name;\n",
     },
     tsconfig: JSON.stringify(
       {
@@ -189,9 +189,9 @@ export const evalCorpus: EvalCorpusCase[] = [
         null,
         2,
       ),
-      "src/types/user.ts": "export interface User { id: string }\\n",
-      "src/legacy/user.ts": "export interface User { id: string }\\n",
-      "src/Profile.tsx": "import type { User } from '@/types/user';\\nexport const profile = (u: User) => u.name;\\n",
+      "src/types/user.ts": "export interface User { id: string }\n",
+      "src/legacy/user.ts": "export interface User { id: string }\n",
+      "src/Profile.tsx": "import type { User } from '@/types/user';\nexport const profile = (u: User) => u.name;\n",
     },
     tsconfig: JSON.stringify({ extends: "./tsconfig.base.json" }, null, 2),
     diagnostics: [
@@ -209,10 +209,10 @@ export const evalCorpus: EvalCorpusCase[] = [
   {
     name: "re-export chain with runtime extensions",
     files: {
-      "src/models/user.ts": "export interface User { id: string }\\n",
-      "src/legacy/user.ts": "export interface User { id: string }\\n",
-      "src/models/index.ts": "export type { User } from './user.js';\\n",
-      "src/Profile.tsx": "import type { User } from './models/index.js';\\nexport const profile = (u: User) => u.name;\\n",
+      "src/models/user.ts": "export interface User { id: string }\n",
+      "src/legacy/user.ts": "export interface User { id: string }\n",
+      "src/models/index.ts": "export type { User } from './user.js';\n",
+      "src/Profile.tsx": "import type { User } from './models/index.js';\nexport const profile = (u: User) => u.name;\n",
     },
     diagnostics: [
       missingProperty("reexport-user-name", "src/Profile.tsx", "User", "name", 2),
@@ -229,9 +229,9 @@ export const evalCorpus: EvalCorpusCase[] = [
   {
     name: "declaration file resolution",
     files: {
-      "src/types.d.ts": "export interface User { id: string }\\n",
-      "src/legacy/user.ts": "export interface User { id: string }\\n",
-      "src/Profile.tsx": "import type { User } from './types';\\nexport const profile = (u: User) => u.name;\\n",
+      "src/types.d.ts": "export interface User { id: string }\n",
+      "src/legacy/user.ts": "export interface User { id: string }\n",
+      "src/Profile.tsx": "import type { User } from './types';\nexport const profile = (u: User) => u.name;\n",
     },
     diagnostics: [
       missingProperty("declaration-user-name", "src/Profile.tsx", "User", "name", 2),
@@ -248,14 +248,14 @@ export const evalCorpus: EvalCorpusCase[] = [
   {
     name: "fake import template text is ignored",
     files: {
-      "src/models/user.ts": "export interface User { id: string }\\n",
-      "src/aaa/user.ts": "export interface User { id: string }\\n",
+      "src/models/user.ts": "export interface User { id: string }\n",
+      "src/aaa/user.ts": "export interface User { id: string }\n",
       "src/Profile.tsx": [
         "const note = \x60copied from './aaa/user'\x60;",
         "import type { User } from './models/user.js';",
         "export const profile = (u: User) => u.name;",
         "",
-      ].join("\\n"),
+      ].join("\n"),
     },
     diagnostics: [
       missingProperty("fake-text-user-name", "src/Profile.tsx", "User", "name", 3),
