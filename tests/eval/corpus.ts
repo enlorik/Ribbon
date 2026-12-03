@@ -27,8 +27,8 @@ function missingProperty(
     code: "TS2339",
     symbol,
     typeName,
-    message: \`Property '\${symbol}' does not exist on type '\${typeName}'.\`,
-    raw: \`\${file}(\${line},10): error TS2339: Property '\${symbol}' does not exist on type '\${typeName}'.\`,
+    message: `Property '${symbol}' does not exist on type '${typeName}'.`,
+    raw: `${file}(${line},10): error TS2339: Property '${symbol}' does not exist on type '${typeName}'.`,
   };
 }
 
@@ -48,8 +48,8 @@ function missingSymbol(
     column: 3,
     code: "TS2304",
     symbol,
-    message: \`Cannot find name '\${symbol}'.\`,
-    raw: \`\${file}(\${line},3): error TS2304: Cannot find name '\${symbol}'.\`,
+    message: `Cannot find name '${symbol}'.`,
+    raw: `${file}(${line},3): error TS2304: Cannot find name '${symbol}'.`,
   };
 }
 
