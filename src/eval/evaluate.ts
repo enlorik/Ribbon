@@ -1,10 +1,15 @@
-import type { CauseCluster } from "../core/types.js";
+import type { CauseCluster, CauseRelationship } from "../core/types.js";
 
 export interface ExpectedCause {
   id: string;
   diagnosticIds: string[];
   rootFile: string;
   expectedTitle?: string;
+}
+
+export interface ExpectedRelationship {
+  upstreamCauseId: string;
+  downstreamCauseId: string;
 }
 
 export interface CauseEvaluation {
@@ -31,6 +36,10 @@ export interface EvaluationMetrics {
   falseGroupedClusters: number;
   falseGroupingRate: number;
   splitCauses: number;
+  expectedRelationshipCount: number;
+  relationshipHits: number;
+  upstreamRelationshipAccuracy: number;
+  unexpectedRelationships: number;
   deterministic: boolean;
 }
 
@@ -72,10 +81,35 @@ export function stableClusterSignature(clusters: readonly CauseCluster[]): strin
   );
 }
 
+
+export function stableAnalysisSignature(
+  clusters: readonly CauseCluster[],
+  relationships: readonly CauseRelationship[],
+): string {
+  return JSON.stringify({
+    clusters: JSON.parse(stableClusterSignature(clusters)),
+    relationships: [...relationships]
+      .sort(
+        (a, b) =>
+          a.upstreamClusterId.localeCompare(b.upstreamClusterId) ||
+          a.downstreamClusterId.localeCompare(b.downstreamClusterId),
+      )
+      .map((relationship) => ({
+        upstreamClusterId: relationship.upstreamClusterId,
+        downstreamClusterId: relationship.downstreamClusterId,
+        score: relationship.score,
+        confidence: relationship.confidence,
+        reasons: [...relationship.reasons],
+      })),
+  });
+}
+
 export function evaluateClusters(
   clusters: readonly CauseCluster[],
   expectedCauses: readonly ExpectedCause[],
   deterministic = true,
+  relationships: readonly CauseRelationship[] = [],
+  expectedRelationships: readonly ExpectedRelationship[] = [],
 ): EvaluationResult {
   const diagnosticToCause = new Map<string, string>();
   for (const cause of expectedCauses) {
@@ -134,6 +168,53 @@ export function evaluateClusters(
   const top3Hits = causeResults.filter((result) => result.top3Hit).length;
   const splitCauses = causeResults.filter((result) => result.split).length;
 
+  const clusterLabels = new Map<string, Set<string>>();
+  for (const cluster of clusters) {
+    clusterLabels.set(
+      cluster.id,
+      new Set(
+        cluster.diagnostics
+          .map((diagnostic) => diagnosticToCause.get(diagnostic.id))
+          .filter((value): value is string => value !== undefined),
+      ),
+    );
+  }
+
+  const actualCauseRelationshipKeys = new Set<string>();
+  for (const relationship of relationships) {
+    const upstreamLabels = clusterLabels.get(relationship.upstreamClusterId) ?? new Set<string>();
+    const downstreamLabels = clusterLabels.get(relationship.downstreamClusterId) ?? new Set<string>();
+    for (const upstreamCauseId of upstreamLabels) {
+      for (const downstreamCauseId of downstreamLabels) {
+        actualCauseRelationshipKeys.add(upstreamCauseId + "->" + downstreamCauseId);
+      }
+    }
+  }
+
+  const expectedRelationshipKeys = new Set(
+    expectedRelationships.map(
+      (relationship) =>
+        relationship.upstreamCauseId + "->" + relationship.downstreamCauseId,
+    ),
+  );
+  const relationshipHits = [...expectedRelationshipKeys].filter((key) =>
+    actualCauseRelationshipKeys.has(key),
+  ).length;
+
+  const unexpectedRelationships = relationships.filter((relationship) => {
+    const upstreamLabels = clusterLabels.get(relationship.upstreamClusterId) ?? new Set<string>();
+    const downstreamLabels = clusterLabels.get(relationship.downstreamClusterId) ?? new Set<string>();
+
+    for (const upstreamCauseId of upstreamLabels) {
+      for (const downstreamCauseId of downstreamLabels) {
+        if (!expectedRelationshipKeys.has(upstreamCauseId + "->" + downstreamCauseId)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }).length;
+
   return {
     causes: causeResults,
     metrics: {
@@ -149,6 +230,10 @@ export function evaluateClusters(
       falseGroupedClusters,
       falseGroupingRate: ratio(falseGroupedClusters, ribbonCount),
       splitCauses,
+      expectedRelationshipCount: expectedRelationships.length,
+      relationshipHits,
+      upstreamRelationshipAccuracy: ratio(relationshipHits, expectedRelationships.length),
+      unexpectedRelationships,
       deterministic,
     },
   };
@@ -163,6 +248,15 @@ export function summarizeEvaluations(results: readonly EvaluationResult[]): Eval
   const ribbonCount = sum(results, (result) => result.metrics.ribbonCount);
   const falseGroupedClusters = sum(results, (result) => result.metrics.falseGroupedClusters);
   const splitCauses = sum(results, (result) => result.metrics.splitCauses);
+  const expectedRelationshipCount = sum(
+    results,
+    (result) => result.metrics.expectedRelationshipCount,
+  );
+  const relationshipHits = sum(results, (result) => result.metrics.relationshipHits);
+  const unexpectedRelationships = sum(
+    results,
+    (result) => result.metrics.unexpectedRelationships,
+  );
 
   return {
     expectedCauseCount,
@@ -177,6 +271,10 @@ export function summarizeEvaluations(results: readonly EvaluationResult[]): Eval
     falseGroupedClusters,
     falseGroupingRate: ratio(falseGroupedClusters, ribbonCount),
     splitCauses,
+    expectedRelationshipCount,
+    relationshipHits,
+    upstreamRelationshipAccuracy: ratio(relationshipHits, expectedRelationshipCount),
+    unexpectedRelationships,
     deterministic: results.every((result) => result.metrics.deterministic),
   };
 }

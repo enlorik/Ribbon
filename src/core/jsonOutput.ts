@@ -7,6 +7,7 @@ export function toJsonOutput(result: CheckResult, verbose: boolean): string {
       project: result.project,
       diagnostics: result.diagnostics,
       clusters: result.clusters,
+      relationships: result.relationships,
       toolRuns,
     },
     null,

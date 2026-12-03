@@ -3,9 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { clusterCauseRibbons } from "../src/core/cluster.js";
+import { inferCauseRelationships, orderClustersByCausality } from "../src/core/relationships.js";
 import {
   evaluateClusters,
-  stableClusterSignature,
+  stableAnalysisSignature,
   summarizeEvaluations,
   type EvaluationResult,
 } from "../src/eval/evaluate.js";
@@ -48,19 +49,33 @@ function runFixture(fixture: EvalCorpusCase): RunResult {
     };
 
     const projectIndex = buildProjectIndex(root, 2000, tsconfigPath);
-    const first = clusterCauseRibbons(fixture.diagnostics, project, {
+    const firstRaw = clusterCauseRibbons(fixture.diagnostics, project, {
       maxFiles: 2000,
       projectIndex,
     });
-    const second = clusterCauseRibbons(fixture.diagnostics, project, {
+    const firstRelationships = inferCauseRelationships(firstRaw, projectIndex);
+    const first = orderClustersByCausality(firstRaw, firstRelationships);
+
+    const secondRaw = clusterCauseRibbons(fixture.diagnostics, project, {
       maxFiles: 2000,
       projectIndex,
     });
-    const deterministic = stableClusterSignature(first) === stableClusterSignature(second);
+    const secondRelationships = inferCauseRelationships(secondRaw, projectIndex);
+    const second = orderClustersByCausality(secondRaw, secondRelationships);
+
+    const deterministic =
+      stableAnalysisSignature(first, firstRelationships) ===
+      stableAnalysisSignature(second, secondRelationships);
 
     return {
       name: fixture.name,
-      evaluation: evaluateClusters(first, fixture.expectedCauses, deterministic),
+      evaluation: evaluateClusters(
+        first,
+        fixture.expectedCauses,
+        deterministic,
+        firstRelationships,
+        fixture.expectedRelationships ?? [],
+      ),
     };
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -72,22 +87,26 @@ describe("root-cause evaluation corpus", () => {
     const runs = evalCorpus.map(runFixture);
     const summary = summarizeEvaluations(runs.map((run) => run.evaluation));
 
-    expect(evalCorpus).toHaveLength(9);
-    expect(summary.expectedCauseCount).toBe(10);
-    expect(summary.matchedCauseCount).toBe(10);
-    expect(summary.diagnosticCount).toBe(12);
-    expect(summary.ribbonCount).toBe(10);
-    expect(summary.compressionRatio).toBeCloseTo(12 / 10);
+    expect(evalCorpus).toHaveLength(10);
+    expect(summary.expectedCauseCount).toBe(13);
+    expect(summary.matchedCauseCount).toBe(13);
+    expect(summary.diagnosticCount).toBe(15);
+    expect(summary.ribbonCount).toBe(13);
+    expect(summary.compressionRatio).toBeCloseTo(15 / 13);
     const top1Misses = runs
       .filter((run) => run.evaluation.causes.some((cause) => !cause.top1Hit))
       .map((run) => run.name);
     expect(top1Misses).toEqual([]);
-    expect(summary.top1Hits).toBe(10);
-    expect(summary.top3Hits).toBe(10);
+    expect(summary.top1Hits).toBe(13);
+    expect(summary.top3Hits).toBe(13);
     expect(summary.top1RootAccuracy).toBe(1);
     expect(summary.top3RootAccuracy).toBe(1);
     expect(summary.falseGroupedClusters).toBe(0);
     expect(summary.splitCauses).toBe(0);
+    expect(summary.expectedRelationshipCount).toBe(2);
+    expect(summary.relationshipHits).toBe(2);
+    expect(summary.upstreamRelationshipAccuracy).toBe(1);
+    expect(summary.unexpectedRelationships).toBe(0);
     expect(summary.deterministic).toBe(true);
   });
 
@@ -110,5 +129,17 @@ describe("root-cause evaluation corpus", () => {
     expect(run.evaluation.metrics.ribbonCount).toBe(2);
     expect(run.evaluation.metrics.falseGroupedClusters).toBe(0);
     expect(run.evaluation.metrics.splitCauses).toBe(0);
+    expect(run.evaluation.metrics.unexpectedRelationships).toBe(0);
+  });
+
+  it("finds the labeled upstream syntax cascade", () => {
+    const run = runFixture(
+      evalCorpus.find((fixture) => fixture.name === "multi-family upstream syntax cascade")!,
+    );
+
+    expect(run.evaluation.metrics.expectedRelationshipCount).toBe(2);
+    expect(run.evaluation.metrics.relationshipHits).toBe(2);
+    expect(run.evaluation.metrics.upstreamRelationshipAccuracy).toBe(1);
+    expect(run.evaluation.metrics.unexpectedRelationships).toBe(0);
   });
 });

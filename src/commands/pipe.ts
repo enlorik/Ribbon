@@ -1,4 +1,5 @@
 import { clusterCauseRibbons } from "../core/cluster.js";
+import { inferCauseRelationships, orderClustersByCausality } from "../core/relationships.js";
 import { buildProjectIndex } from "../project/projectIndex.js";
 import { formatCheckOutput } from "../core/formatOutput.js";
 import { toJsonOutput } from "../core/jsonOutput.js";
@@ -25,12 +26,17 @@ export async function runPipe(options: PipeOptions): Promise<number> {
     ? buildProjectIndex(project.root, 2000, project.tsconfigPath)
     : undefined;
   const clusterOpts = projectIndex !== undefined ? { projectIndex } : {};
-  const clusters = clusterCauseRibbons(diagnostics, project, clusterOpts);
+  const rawClusters = clusterCauseRibbons(diagnostics, project, clusterOpts);
+  const relationships = projectIndex
+    ? inferCauseRelationships(rawClusters, projectIndex)
+    : [];
+  const clusters = orderClustersByCausality(rawClusters, relationships);
 
   const result: CheckResult = {
     project,
     diagnostics,
     clusters,
+    relationships,
     toolRuns: [],
   };
 

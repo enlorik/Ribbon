@@ -98,6 +98,37 @@ describe("evaluateClusters", () => {
     expect(result.causes.find((cause) => cause.causeId === "a")?.split).toBe(true);
   });
 
+  it("counts unexpected relationships when a labeled cause is split", () => {
+    const clusters = [
+      cluster("a-part-1", ["a1"], ["src/a.ts"]),
+      cluster("a-part-2", ["a2"], ["src/a.ts"]),
+      cluster("b", ["b1"], ["src/b.ts"]),
+    ];
+    const expected: ExpectedCause[] = [
+      { id: "a", diagnosticIds: ["a1", "a2"], rootFile: "src/a.ts" },
+      { id: "b", diagnosticIds: ["b1"], rootFile: "src/b.ts" },
+    ];
+
+    const result = evaluateClusters(
+      clusters,
+      expected,
+      true,
+      [
+        {
+          upstreamClusterId: "a-part-2",
+          downstreamClusterId: "b",
+          score: 80,
+          confidence: 0.8,
+          reasons: ["fixture"],
+        },
+      ],
+      [],
+    );
+
+    expect(result.metrics.splitCauses).toBe(1);
+    expect(result.metrics.unexpectedRelationships).toBe(1);
+  });
+
   it("produces stable signatures for equal cluster output", () => {
     const clusters = [cluster("a", ["a1"], ["src/a.ts"])];
     expect(stableClusterSignature(clusters)).toBe(stableClusterSignature(clusters));

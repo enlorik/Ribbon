@@ -57,8 +57,29 @@ export function formatCheckOutput(result: CheckResult, options: FormatOptions): 
   lines.push(c.bold(`Ribbon found ${actionableClusters.length} cause ribbons tying ${actionableDiagnosticsCount} problems`));
   lines.push("");
 
+  const actionableIndexById = new Map(
+    actionableClusters.map((cluster, index) => [cluster.id, index + 1]),
+  );
+  const strongestUpstreamByDownstream = new Map<string, number>();
+  for (const relationship of [...result.relationships].sort((a, b) => b.score - a.score)) {
+    const upstreamIndex = actionableIndexById.get(relationship.upstreamClusterId);
+    if (
+      upstreamIndex !== undefined &&
+      !strongestUpstreamByDownstream.has(relationship.downstreamClusterId)
+    ) {
+      strongestUpstreamByDownstream.set(relationship.downstreamClusterId, upstreamIndex);
+    }
+  }
+
   actionableClusters.forEach((cluster, index) => {
-    lines.push(formatCluster(cluster, index + 1, c));
+    lines.push(
+      formatCluster(
+        cluster,
+        index + 1,
+        c,
+        strongestUpstreamByDownstream.get(cluster.id),
+      ),
+    );
     lines.push("");
   });
 
@@ -85,18 +106,27 @@ export function formatCheckOutput(result: CheckResult, options: FormatOptions): 
   return lines.join("\n").trimEnd();
 }
 
-function formatCluster(cluster: CauseCluster, index: number, c: Pick<typeof picocolors, "bold" | "cyan" | "dim" | "yellow">): string {
+function formatCluster(
+  cluster: CauseCluster,
+  index: number,
+  c: Pick<typeof picocolors, "bold" | "cyan" | "dim" | "yellow">,
+  upstreamRibbon?: number,
+): string {
   const origin = cluster.originCandidates[0]?.file ?? cluster.anchor?.file ?? "unknown";
   const evidence = cluster.evidence.join("; ");
-  return [
+  const lines = [
     `${index}. ${c.cyan(cluster.title)}`,
     `   severity: ${cluster.severity}`,
     `   may explain: ${cluster.diagnostics.length} ${cluster.anchor?.source ?? "tool"} diagnostics`,
     `   origin candidate: ${origin}`,
     `   confidence: ${Math.round(cluster.confidence * 100)}%`,
     `   evidence: ${c.dim(evidence)}`,
-    `   try first: ${c.yellow(cluster.suggestedFirstAction)}`,
-  ].join("\n");
+  ];
+  if (upstreamRibbon !== undefined) {
+    lines.push(`   likely downstream of ribbon ${upstreamRibbon}`);
+  }
+  lines.push(`   try first: ${c.yellow(cluster.suggestedFirstAction)}`);
+  return lines.join("\n");
 }
 
 export function formatDoctorOutput(lines: string[]): string {

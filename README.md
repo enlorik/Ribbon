@@ -61,6 +61,7 @@ some-command 2>&1 | ribbon pipe
 - Parsing and normalizing diagnostics into one model
 - Deterministic clustering into cause ribbons
 - Origin candidate ranking (top files to inspect first)
+- Conservative upstream/downstream relationships between cause ribbons
 - Calm terminal output and JSON output mode
 - Pipe mode for parsing stdin diagnostics
 
@@ -93,7 +94,9 @@ Ribbon found 3 cause ribbons tying 42 problems
 4. Build project index once (scan files, read contents)
 5. Cluster into cause ribbons
 6. Rank origin files using shared index
-7. Print calm output
+7. Infer conservative upstream/downstream ribbon relationships
+8. Order likely root ribbons before downstream fallout
+9. Print calm output
 
 The core modules are separated from CLI commands so a future desktop app can import the same logic.
 
@@ -110,17 +113,21 @@ It measures the product behavior rather than only individual heuristics:
 - diagnostics-to-ribbons compression ratio
 - false-grouped ribbons
 - split expected causes
+- expected causal relationship accuracy
+- unexpected causal edges
 - deterministic output across repeated runs
 
 The corpus now includes general `tsconfig.paths` wildcards, inherited compiler options, re-export chains, runtime-extension imports, declaration files, duplicate definitions, and import-looking text that must not become graph edges.
 
 Current measured baseline:
 
-- 9 fixture projects
-- 10 labeled root causes
-- 12 diagnostics → 10 cause ribbons
-- top-1 root-file accuracy: 10/10 (100%)
-- top-3 root-file accuracy: 10/10 (100%)
+- 10 fixture projects
+- 13 labeled root causes
+- 15 diagnostics → 13 cause ribbons
+- top-1 root-file accuracy: 13/13 (100%)
+- top-3 root-file accuracy: 13/13 (100%)
+- labeled upstream relationships: 2/2 (100%)
+- unexpected causal relationships: 0
 - false-grouped ribbons: 0
 - split causes: 0
 - deterministic: yes
