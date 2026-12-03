@@ -135,6 +135,15 @@ function scoreRelationship(
 
   if (!reachable && !sameFile && !candidateOverlap) return undefined;
 
+  if (
+    (upstream.category === "missing-symbol" || upstream.category === "missing-module") &&
+    !candidateOverlap &&
+    !sharedSymbol &&
+    !sharedType
+  ) {
+    return undefined;
+  }
+
   let score = 20;
   const reasons = [upstream.category + " can precede " + downstream.category];
 
