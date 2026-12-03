@@ -182,6 +182,41 @@ describe("inferCauseRelationships", () => {
     );
   });
 
+  it("does not treat same-file co-location as missing-symbol ancestry", () => {
+    withProject(
+      {
+        "src/app.ts": [
+          "console.log(unknownName);",
+          "export const label: string = 42;",
+          "",
+        ].join("\n"),
+      },
+      (project, root) => {
+        const diagnostics = [
+          diagnostic({
+            id: "unknown-name",
+            code: "TS2304",
+            category: "missing-symbol",
+            symbol: "unknownName",
+            file: "src/app.ts",
+            line: 1,
+          }),
+          diagnostic({
+            id: "unrelated-type",
+            code: "TS2322",
+            category: "type",
+            file: "src/app.ts",
+            line: 2,
+          }),
+        ];
+        const index = buildProjectIndex(root, 2000, project.tsconfigPath);
+        const clusters = clusterCauseRibbons(diagnostics, project, { projectIndex: index });
+
+        expect(inferCauseRelationships(clusters, index)).toEqual([]);
+      },
+    );
+  });
+
   it("breaks ambiguous cycles deterministically", () => {
     const clusters = [syntheticCluster("a"), syntheticCluster("b"), syntheticCluster("c")];
     const relationships: CauseRelationship[] = [
