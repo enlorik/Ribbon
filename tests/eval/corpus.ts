@@ -1,0 +1,178 @@
+import type { ExpectedCause } from "../../src/eval/evaluate.js";
+import type { NormalizedDiagnostic } from "../../src/core/types.js";
+
+export interface EvalCorpusCase {
+  name: string;
+  files: Record<string, string>;
+  tsconfig?: string;
+  diagnostics: NormalizedDiagnostic[];
+  expectedCauses: ExpectedCause[];
+}
+
+function missingProperty(
+  id: string,
+  file: string,
+  typeName: string,
+  symbol: string,
+  line: number,
+): NormalizedDiagnostic {
+  return {
+    id,
+    source: "typescript",
+    severity: "error",
+    category: "missing-symbol",
+    file,
+    line,
+    column: 10,
+    code: "TS2339",
+    symbol,
+    typeName,
+    message: `Property '${symbol}' does not exist on type '${typeName}'.`,
+    raw: `${file}(${line},10): error TS2339: Property '${symbol}' does not exist on type '${typeName}'.`,
+  };
+}
+
+function missingSymbol(
+  id: string,
+  file: string,
+  symbol: string,
+  line: number,
+): NormalizedDiagnostic {
+  return {
+    id,
+    source: "typescript",
+    severity: "error",
+    category: "missing-symbol",
+    file,
+    line,
+    column: 3,
+    code: "TS2304",
+    symbol,
+    message: `Cannot find name '${symbol}'.`,
+    raw: `${file}(${line},3): error TS2304: Cannot find name '${symbol}'.`,
+  };
+}
+
+export const evalCorpus: EvalCorpusCase[] = [
+  {
+    name: "repeated User.name storm",
+    files: {
+      "src/types/user.ts": "export interface User { id: string }\\n",
+      "src/Profile.tsx": "import type { User } from './types/user.js';\\nexport const profile = (u: User) => u.name;\\n",
+      "src/Card.tsx": "import type { User } from './types/user.js';\\nexport const card = (u: User) => u.name;\\n",
+      "src/Edit.tsx": "import type { User } from './types/user.js';\\nexport const edit = (u: User) => u.name;\\n",
+    },
+    diagnostics: [
+      missingProperty("user-name-1", "src/Profile.tsx", "User", "name", 2),
+      missingProperty("user-name-2", "src/Card.tsx", "User", "name", 2),
+      missingProperty("user-name-3", "src/Edit.tsx", "User", "name", 2),
+    ],
+    expectedCauses: [
+      {
+        id: "user-name",
+        diagnosticIds: ["user-name-1", "user-name-2", "user-name-3"],
+        rootFile: "src/types/user.ts",
+        expectedTitle: "Missing property: User.name",
+      },
+    ],
+  },
+  {
+    name: "reachable definition beats duplicate",
+    files: {
+      "src/types/user.ts": "export interface User { id: string }\\n",
+      "src/legacy/user.ts": "export interface User { id: string }\\n",
+      "src/Profile.tsx": "import type { User } from './types/user.js';\\nexport const profile = (u: User) => u.name;\\n",
+    },
+    diagnostics: [
+      missingProperty("reachable-user-name", "src/Profile.tsx", "User", "name", 2),
+    ],
+    expectedCauses: [
+      {
+        id: "reachable-user",
+        diagnosticIds: ["reachable-user-name"],
+        rootFile: "src/types/user.ts",
+        expectedTitle: "Missing property: User.name",
+      },
+    ],
+  },
+  {
+    name: "missing symbol definition",
+    files: {
+      "src/lib/client.ts": "export function createClient() { return {}; }\\n",
+      "src/app.ts": "export const app = createClient();\\n",
+    },
+    diagnostics: [
+      missingSymbol("missing-client", "src/app.ts", "createClient", 1),
+    ],
+    expectedCauses: [
+      {
+        id: "create-client",
+        diagnosticIds: ["missing-client"],
+        rootFile: "src/lib/client.ts",
+        expectedTitle: "Missing symbol: createClient",
+      },
+    ],
+  },
+  {
+    name: "two independent missing properties",
+    files: {
+      "src/types/user.ts": "export interface User { id: string }\\n",
+      "src/types/order.ts": "export interface Order { id: string }\\n",
+      "src/Dashboard.tsx": [
+        "import type { User } from './types/user.js';",
+        "import type { Order } from './types/order.js';",
+        "export const row = (u: User, o: Order) => [u.name, o.total];",
+        "",
+      ].join("\\n"),
+    },
+    diagnostics: [
+      missingProperty("dashboard-user-name", "src/Dashboard.tsx", "User", "name", 3),
+      missingProperty("dashboard-order-total", "src/Dashboard.tsx", "Order", "total", 3),
+    ],
+    expectedCauses: [
+      {
+        id: "dashboard-user",
+        diagnosticIds: ["dashboard-user-name"],
+        rootFile: "src/types/user.ts",
+        expectedTitle: "Missing property: User.name",
+      },
+      {
+        id: "dashboard-order",
+        diagnosticIds: ["dashboard-order-total"],
+        rootFile: "src/types/order.ts",
+        expectedTitle: "Missing property: Order.total",
+      },
+    ],
+  },
+  {
+    name: "known wildcard alias limitation",
+    files: {
+      "src/models/user.ts": "export interface User { id: string }\\n",
+      "src/aaa/user.ts": "export interface User { id: string }\\n",
+      "src/Profile.tsx": "import type { User } from 'models/user';\\nexport const profile = (u: User) => u.name;\\n",
+    },
+    tsconfig: JSON.stringify(
+      {
+        compilerOptions: {
+          baseUrl: ".",
+          paths: {
+            "*": ["src/*"],
+          },
+        },
+      },
+      null,
+      2,
+    ),
+    diagnostics: [
+      missingProperty("wildcard-user-name", "src/Profile.tsx", "User", "name", 2),
+    ],
+    expectedCauses: [
+      {
+        id: "wildcard-user",
+        diagnosticIds: ["wildcard-user-name"],
+        rootFile: "src/models/user.ts",
+        expectedTitle: "Missing property: User.name",
+      },
+    ],
+  },
+];

@@ -99,6 +99,32 @@ The core modules are separated from CLI commands so a future desktop app can imp
 
 Building the project index once per run avoids repeated filesystem scans: every origin-ranking call reads from the in-memory index rather than rediscovering and rereading files on disk.
 
+
+## Core evaluation corpus
+
+Ribbon has a small deterministic root-cause evaluation corpus under `tests/eval/`.
+It measures the product behavior rather than only individual heuristics:
+
+- top-1 expected root-file accuracy
+- top-3 expected root-file accuracy
+- diagnostics-to-ribbons compression ratio
+- false-grouped ribbons
+- split expected causes
+- deterministic output across repeated runs
+
+The current baseline intentionally includes a known-hard general `tsconfig.paths` wildcard case so the benchmark exposes a real limitation instead of being tuned to 100%:
+
+- 5 fixture projects
+- 6 labeled root causes
+- 8 diagnostics → 6 cause ribbons
+- top-1 root-file accuracy: 5/6 (83.3%)
+- top-3 root-file accuracy: 6/6 (100%)
+- false-grouped ribbons: 0
+- split causes: 0
+- deterministic: yes
+
+Future core changes should preserve or improve this baseline. A failing benchmark should normally be investigated rather than papered over by changing the expected root.
+
 ## Future plan
 
 - Desktop app
