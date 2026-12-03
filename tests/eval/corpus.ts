@@ -251,7 +251,7 @@ export const evalCorpus: EvalCorpusCase[] = [
       "src/models/user.ts": "export interface User { id: string }\\n",
       "src/aaa/user.ts": "export interface User { id: string }\\n",
       "src/Profile.tsx": [
-        "const note = \\x60copied from './aaa/user'\\x60;",
+        "const note = \x60copied from './aaa/user'\x60;",
         "import type { User } from './models/user.js';",
         "export const profile = (u: User) => u.name;",
         "",
