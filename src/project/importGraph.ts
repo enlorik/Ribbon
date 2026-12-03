@@ -250,20 +250,17 @@ function normalizeAbsolute(fileName: string): string {
 function normalizeGraphOptions(
   options: ImportGraphOptions | TsconfigPathsData,
 ): { projectRoot: string; compilerOptions: ts.CompilerOptions } {
-  const isModern = "projectRoot" in options || "compilerOptions" in options;
-  const projectRoot = path.resolve(
-    isModern && options.projectRoot
-      ? options.projectRoot
-      : path.join(process.cwd(), ".ribbon-virtual-project"),
-  );
-
-  if (isModern) {
+  if (isImportGraphOptions(options)) {
+    const projectRoot = path.resolve(
+      options.projectRoot ?? path.join(process.cwd(), ".ribbon-virtual-project"),
+    );
     return {
       projectRoot,
       compilerOptions: options.compilerOptions ?? {},
     };
   }
 
+  const projectRoot = path.resolve(path.join(process.cwd(), ".ribbon-virtual-project"));
   const compilerOptions: ts.CompilerOptions = {};
   if (options.baseUrl !== undefined) {
     compilerOptions.baseUrl = path.resolve(projectRoot, options.baseUrl);
@@ -273,4 +270,10 @@ function normalizeGraphOptions(
   }
 
   return { projectRoot, compilerOptions };
+}
+
+function isImportGraphOptions(
+  options: ImportGraphOptions | TsconfigPathsData,
+): options is ImportGraphOptions {
+  return "projectRoot" in options || "compilerOptions" in options;
 }
