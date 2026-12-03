@@ -1,37 +1,119 @@
 import path from "node:path";
+import ts from "typescript";
 import { normalizeSlashes } from "../utils/paths.js";
-import type { TsconfigPathsData } from "./tsconfigPaths.js";
-import { resolveTsconfigAlias } from "./tsconfigPaths.js";
 
 export interface ImportGraph {
   outgoing: Map<string, Set<string>>;
 }
 
-const EXTENSIONS = [".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mts", ".d.mts", ".cts", ".d.cts", ".mjs", ".cjs"];
+export interface ImportGraphOptions {
+  projectRoot?: string;
+  compilerOptions?: ts.CompilerOptions;
+}
 
-const FROM_RE = /\bfrom\s+['"]([^'"]+)['"]/g;
-const SIDE_EFFECT_RE = /\bimport\s+['"]([^'"]+)['"]/g;
-const REQUIRE_RE = /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+interface GraphFile {
+  relativePath: string;
+  text: string;
+}
 
 export function buildImportGraph(
-  files: ReadonlyArray<{ relativePath: string; text: string }>,
-  tsconfigPaths?: TsconfigPathsData,
+  files: ReadonlyArray<GraphFile>,
+  options: ImportGraphOptions = {},
 ): ImportGraph {
-  const fileSet = new Set(files.map((f) => f.relativePath));
+  const projectRoot = path.resolve(
+    options.projectRoot ?? path.join(process.cwd(), ".ribbon-virtual-project"),
+  );
+  const compilerOptions: ts.CompilerOptions = {
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    allowJs: true,
+    jsx: ts.JsxEmit.Preserve,
+    ...options.compilerOptions,
+  };
+
+  const byAbsolutePath = new Map<string, GraphFile>();
+  const byRelativePath = new Map<string, GraphFile>();
+  for (const file of files) {
+    const relativePath = normalizeSlashes(file.relativePath);
+    const normalized = { ...file, relativePath };
+    byRelativePath.set(relativePath, normalized);
+    byAbsolutePath.set(normalizeAbsolute(path.resolve(projectRoot, relativePath)), normalized);
+  }
+
+  const host: ts.ModuleResolutionHost = {
+    fileExists(fileName) {
+      return byAbsolutePath.has(normalizeAbsolute(fileName)) || ts.sys.fileExists(fileName);
+    },
+    readFile(fileName) {
+      return byAbsolutePath.get(normalizeAbsolute(fileName))?.text ?? ts.sys.readFile(fileName);
+    },
+    directoryExists(directoryName) {
+      const prefix = `${normalizeAbsolute(directoryName)}/`;
+      for (const fileName of byAbsolutePath.keys()) {
+        if (fileName.startsWith(prefix)) {
+          return true;
+        }
+      }
+      return ts.sys.directoryExists?.(directoryName) ?? false;
+    },
+    getCurrentDirectory() {
+      return projectRoot;
+    },
+    getDirectories(directoryName) {
+      return ts.sys.getDirectories?.(directoryName) ?? [];
+    },
+    realpath(fileName) {
+      const normalized = normalizeAbsolute(fileName);
+      if (byAbsolutePath.has(normalized)) {
+        return normalized;
+      }
+      return ts.sys.realpath?.(fileName) ?? fileName;
+    },
+  };
+
   const outgoing = new Map<string, Set<string>>();
 
-  for (const { relativePath, text } of files) {
+  for (const file of [...byRelativePath.values()].sort((a, b) =>
+    a.relativePath.localeCompare(b.relativePath),
+  )) {
     const edges = new Set<string>();
-    const dir = normalizeSlashes(path.dirname(relativePath));
+    const containingFile = path.resolve(projectRoot, file.relativePath);
+    const sourceFile = ts.createSourceFile(
+      containingFile,
+      file.text,
+      ts.ScriptTarget.Latest,
+      false,
+      scriptKindFor(file.relativePath),
+    );
 
-    for (const specifier of extractSpecifiers(stripComments(text))) {
-      const resolved = resolveSpecifier(specifier, dir, fileSet, tsconfigPaths);
-      if (resolved) {
-        edges.add(resolved);
+    for (const specifier of collectStaticModuleSpecifiers(sourceFile)) {
+      const resolved = ts.resolveModuleName(
+        specifier,
+        containingFile,
+        compilerOptions,
+        host,
+      ).resolvedModule;
+
+      const indexedTarget = resolved
+        ? byAbsolutePath.get(normalizeAbsolute(resolved.resolvedFileName))
+        : undefined;
+
+      if (indexedTarget) {
+        edges.add(indexedTarget.relativePath);
+        continue;
+      }
+
+      const fallback = fallbackRelativeResolution(
+        specifier,
+        file.relativePath,
+        byRelativePath,
+      );
+      if (fallback) {
+        edges.add(fallback);
       }
     }
 
-    outgoing.set(relativePath, edges);
+    outgoing.set(file.relativePath, new Set([...edges].sort()));
   }
 
   return { outgoing };
@@ -48,11 +130,12 @@ export function isReachable(
   const queue: string[] = [fromFile];
 
   while (queue.length > 0) {
-    const file = queue.shift()!;
-    if (visited.has(file)) continue;
+    const file = queue.shift();
+    if (!file || visited.has(file)) continue;
     visited.add(file);
 
-    for (const neighbor of graph.outgoing.get(file) ?? []) {
+    const neighbors = [...(graph.outgoing.get(file) ?? [])].sort();
+    for (const neighbor of neighbors) {
       if (neighbor === targetFile) return true;
       if (!visited.has(neighbor)) {
         queue.push(neighbor);
@@ -63,106 +146,102 @@ export function isReachable(
   return false;
 }
 
-function stripComments(text: string): string {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/\/\/[^\n]*/g, "");
-}
+function collectStaticModuleSpecifiers(sourceFile: ts.SourceFile): string[] {
+  const specifiers = new Set<string>();
 
-// Replace string literal bodies that are NOT import specifiers with spaces so
-// that text like `"copied from './legacy/user'"` does not produce false edges.
-function maskNonImportStrings(text: string): string {
-  return text.replace(
-    /(['"])((?:\\[\s\S]|(?!\1)[^\\])*?)\1/g,
-    (match, _q, _body, offset: number) => {
-      const before = text.slice(Math.max(0, offset - 40), offset);
-      if (
-        /\bfrom\s+$/.test(before) ||
-        /\bimport\s+$/.test(before) ||
-        /\brequire\s*\(\s*$/.test(before)
-      ) {
-        return match;
-      }
-      return " ".repeat(match.length);
-    },
-  );
-}
-
-function extractSpecifiers(text: string): string[] {
-  const masked = maskNonImportStrings(text);
-  const specifiers: string[] = [];
-  const seen = new Set<string>();
-
-  function collect(re: RegExp): void {
-    re.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(masked)) !== null) {
-      const s = m[1]!;
-      if (!seen.has(s)) {
-        seen.add(s);
-        specifiers.push(s);
+  const visit = (node: ts.Node): void => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteralLike(node.moduleSpecifier)
+    ) {
+      specifiers.add(node.moduleSpecifier.text);
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      node.moduleReference.expression &&
+      ts.isStringLiteralLike(node.moduleReference.expression)
+    ) {
+      specifiers.add(node.moduleReference.expression.text);
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "require" &&
+      node.arguments.length === 1
+    ) {
+      const argument = node.arguments[0];
+      if (argument && ts.isStringLiteralLike(argument)) {
+        specifiers.add(argument.text);
       }
     }
-  }
 
-  collect(FROM_RE);
-  collect(SIDE_EFFECT_RE);
-  collect(REQUIRE_RE);
+    ts.forEachChild(node, visit);
+  };
 
-  return specifiers;
+  visit(sourceFile);
+  return [...specifiers].sort();
 }
 
-function resolveSpecifier(
+function fallbackRelativeResolution(
   specifier: string,
-  fromDir: string,
-  fileSet: Set<string>,
-  tsconfigPaths?: TsconfigPathsData,
+  fromFile: string,
+  files: ReadonlyMap<string, GraphFile>,
 ): string | undefined {
-  if (specifier.startsWith("node:") || specifier.includes("://") || specifier.includes("${")) {
+  if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
     return undefined;
   }
 
-  if (specifier.startsWith("./") || specifier.startsWith("../")) {
-    const full = normalizeSlashes(path.join(fromDir, specifier));
-    // Direct hit (e.g. .ts imported as .ts)
-    if (fileSet.has(full)) return full;
-    // TS ESM-style: `./foo.js` and `./foo.jsx` resolve to their TS equivalents
-    const stripped = full.replace(/\.(m|c)?jsx?$/, "");
-    return resolveWithExtensions(stripped, fileSet);
-  }
+  const fromDir = path.posix.dirname(normalizeSlashes(fromFile));
+  const joined = normalizeSlashes(path.posix.normalize(path.posix.join(fromDir, specifier)));
 
-  if (tsconfigPaths) {
-    const aliases = resolveTsconfigAlias(specifier, tsconfigPaths);
-    for (const alias of aliases) {
-      const base = tsconfigPaths.baseUrl
-        ? normalizeSlashes(path.join(tsconfigPaths.baseUrl, alias))
-        : normalizeSlashes(path.normalize(alias));
-      const resolved = resolveWithExtensions(base, fileSet);
-      if (resolved) return resolved;
-    }
+  const candidates = [
+    joined,
+    stripRuntimeExtension(joined),
+  ].flatMap((base) => [
+    base,
+    `${base}.ts`,
+    `${base}.tsx`,
+    `${base}.d.ts`,
+    `${base}.mts`,
+    `${base}.cts`,
+    `${base}.js`,
+    `${base}.jsx`,
+    `${base}.mjs`,
+    `${base}.cjs`,
+    `${base}/index.ts`,
+    `${base}/index.tsx`,
+    `${base}/index.d.ts`,
+    `${base}/index.mts`,
+    `${base}/index.cts`,
+    `${base}/index.js`,
+    `${base}/index.jsx`,
+    `${base}/index.mjs`,
+    `${base}/index.cjs`,
+  ]);
 
-    // baseUrl fallback: bare specifier resolved relative to baseUrl directory
-    if (tsconfigPaths.baseUrl) {
-      const base = normalizeSlashes(path.join(tsconfigPaths.baseUrl, specifier));
-      return resolveWithExtensions(base, fileSet);
+  for (const candidate of candidates) {
+    if (files.has(candidate)) {
+      return candidate;
     }
   }
 
   return undefined;
 }
 
-function resolveWithExtensions(base: string, fileSet: Set<string>): string | undefined {
-  if (fileSet.has(base)) return base;
+function stripRuntimeExtension(value: string): string {
+  return value.replace(/\.(?:mjs|cjs|js|jsx)$/, "");
+}
 
-  for (const ext of EXTENSIONS) {
-    const c = `${base}${ext}`;
-    if (fileSet.has(c)) return c;
+function scriptKindFor(fileName: string): ts.ScriptKind {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".tsx")) return ts.ScriptKind.TSX;
+  if (lower.endsWith(".jsx")) return ts.ScriptKind.JSX;
+  if (lower.endsWith(".js") || lower.endsWith(".mjs") || lower.endsWith(".cjs")) {
+    return ts.ScriptKind.JS;
   }
+  return ts.ScriptKind.TS;
+}
 
-  for (const ext of EXTENSIONS) {
-    const c = `${base}/index${ext}`;
-    if (fileSet.has(c)) return c;
-  }
-
-  return undefined;
+function normalizeAbsolute(fileName: string): string {
+  return normalizeSlashes(path.resolve(fileName));
 }
