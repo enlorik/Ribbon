@@ -156,8 +156,8 @@ Current measured baseline:
 - 19 diagnostics → 15 cause ribbons
 - top-1 root-file accuracy: 15/15 (100%)
 - top-3 root-file accuracy: 15/15 (100%)
-- labeled upstream relationships: 2/2 (100%)
-- unexpected causal relationships: 0
+- labeled upstream relationships: 0 (accuracy not applicable; no positive labels)
+- unexpected causal relationships: 2 (both semantic errors survive repairing the missing brace with TypeScript 5.9.3)
 - false-grouped ribbons: 0
 - split causes: 0
 - deterministic: yes
