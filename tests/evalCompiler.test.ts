@@ -65,11 +65,13 @@ it("probes a single upstream declaration repair across diagnostic families", () 
     diagnostics: [],
     expectedCauses: [],
   };
+  const modelSource = fixture.files["src/model.ts"];
+  if (modelSource === undefined) throw new Error("Missing cascade model source");
   const repaired = {
     ...fixture,
     files: {
       ...fixture.files,
-      "src/model.ts": fixture.files["src/model.ts"].replace(": number", ": { name: string }"),
+      "src/model.ts": modelSource.replace(": number", ": { name: string }"),
     },
   };
   const before = compile(fixture);
