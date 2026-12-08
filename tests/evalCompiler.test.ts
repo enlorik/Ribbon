@@ -52,3 +52,31 @@ it("measures which diagnostics survive repairing only the missing brace", () => 
   expect(after.some(d => d.code === "TS1005")).toBe(false);
   expect(after.map(d => d.code).sort()).toEqual(["TS2322", "TS2339"]);
 });
+
+it("probes a single upstream declaration repair across diagnostic families", () => {
+  // Candidate counterfactual: a wrong exported type annotation makes the
+  // initializer invalid and changes the type seen by both consumers.
+  const fixture: EvalCorpusCase = {
+    name: "exported declaration type cascade probe",
+    files: {
+      "src/model.ts": "export const model: number = { name: 'Ada' };\n",
+      "src/consumer.ts": "import { model } from './model.js';\nexport const name = model.name;\nexport const value: { name: string } = model;\n",
+    },
+    diagnostics: [],
+    expectedCauses: [],
+  };
+  const repaired = {
+    ...fixture,
+    files: {
+      ...fixture.files,
+      "src/model.ts": fixture.files["src/model.ts"].replace(": number", ": { name: string }"),
+    },
+  };
+  const before = compile(fixture);
+  const after = compile(repaired);
+  console.log(JSON.stringify({ fixture: fixture.name, before, after }));
+  expect(before.map(d => d.code).sort()).toEqual(["TS2322", "TS2322", "TS2339"]);
+  expect(before.filter(d => d.file === "src/model.ts")).toHaveLength(1);
+  expect(before.filter(d => d.file === "src/consumer.ts")).toHaveLength(2);
+  expect(after).toEqual([]);
+});
