@@ -15,7 +15,7 @@
     "typecheck:tests": "tsc -p tsconfig.tests.json"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.12.0"
   },
   "dependencies": {
     "commander": "^13.1.0",
