@@ -103,10 +103,10 @@ describe("root-cause evaluation corpus", () => {
     expect(summary.top3RootAccuracy).toBe(1);
     expect(summary.falseGroupedClusters).toBe(0);
     expect(summary.splitCauses).toBe(0);
-    expect(summary.expectedRelationshipCount).toBe(2);
-    expect(summary.relationshipHits).toBe(2);
-    expect(summary.upstreamRelationshipAccuracy).toBe(1);
-    expect(summary.unexpectedRelationships).toBe(0);
+    expect(summary.expectedRelationshipCount).toBe(0);
+    expect(summary.relationshipHits).toBe(0);
+    expect(summary.upstreamRelationshipAccuracy).toBe(0);
+    expect(summary.unexpectedRelationships).toBe(2);
     expect(summary.deterministic).toBe(true);
   });
 
@@ -132,14 +132,14 @@ describe("root-cause evaluation corpus", () => {
     expect(run.evaluation.metrics.unexpectedRelationships).toBe(0);
   });
 
-  it("finds the labeled upstream syntax cascade", () => {
+  it("records false causal predictions for independent errors near a syntax error", () => {
     const run = runFixture(
       evalCorpus.find((fixture) => fixture.name === "multi-family upstream syntax cascade")!,
     );
 
-    expect(run.evaluation.metrics.expectedRelationshipCount).toBe(2);
-    expect(run.evaluation.metrics.relationshipHits).toBe(2);
-    expect(run.evaluation.metrics.upstreamRelationshipAccuracy).toBe(1);
-    expect(run.evaluation.metrics.unexpectedRelationships).toBe(0);
+    expect(run.evaluation.metrics.expectedRelationshipCount).toBe(0);
+    expect(run.evaluation.metrics.relationshipHits).toBe(0);
+    expect(run.evaluation.metrics.upstreamRelationshipAccuracy).toBe(0);
+    expect(run.evaluation.metrics.unexpectedRelationships).toBe(2);
   });
 });

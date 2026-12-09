@@ -328,10 +328,9 @@ export const evalCorpus: EvalCorpusCase[] = [
         expectedTitle: "Type mismatch: TS2322",
       },
     ],
-    expectedRelationships: [
-      { upstreamCauseId: "broken-user-syntax", downstreamCauseId: "profile-name" },
-      { upstreamCauseId: "broken-user-syntax", downstreamCauseId: "profile-type" },
-    ],
+    // Both semantic errors survive repairing only the missing brace (TS 5.9.3).
+    // Dependency reachability is not evidence that the syntax error caused them.
+    expectedRelationships: [],
   },
   {
     name: "repeated test failures share implementation root",
